@@ -1,0 +1,6 @@
+# Haritadan tamamen silinecek yollar (her satıra bir isim).
+# İsim, köprü veya tünel olarak işaretli yolların adında aranır.
+# Büyük/küçük harf fark etmez.
+Avrasya Tüneli
+Yavuz Sultan Selim Köprüsü
+Osmangazi Köprüsü

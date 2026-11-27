@@ -1,0 +1,95 @@
+name: Veri ve rota testi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "veri/**"
+      - "scripts/**"
+      - ".github/workflows/veri-testi.yml"
+
+jobs:
+  veri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      VIMG: ghcr.io/valhalla/valhalla:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Disk yeri aç
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Araçları kur
+        run: |
+          pip install osmium==4.3.2
+          docker pull "$VIMG"
+          docker run --rm --entrypoint sh "$VIMG" -c 'ls /usr/local/bin /usr/bin | grep -i valhalla || true'
+
+      - name: Türkiye haritasını indir
+        run: |
+          mkdir -p w
+          curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+          ls -lh w
+
+      - name: Yolları sil ve şerit verisini ölç
+        run: python3 scripts/veri_hazirla.py w/turkey.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w
+
+      - name: Valhalla rota dosyalarını üret
+        run: |
+          V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
+          $V --entrypoint valhalla_build_config "$VIMG" \
+            --mjolnir-tile-dir /w/tiles \
+            --mjolnir-tile-extract /w/yok.tar \
+            --mjolnir-admin /w/admins.sqlite \
+            --service-limits-motorcycle-max-distance 2000000 > w/valhalla.json
+          $V --entrypoint valhalla_build_admins "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
+          time $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
+          du -sh w/tiles w/tiles/* || true
+
+      - name: Katmanlı paket hazırla
+        run: |
+          python3 scripts/katman_paketi.py w/tiles w/tiles_sub
+          jq '.mjolnir.tile_dir="/w/tiles_sub"' w/valhalla.json > w/valhalla_sub.json
+
+      - name: Rota sunucularını başlat
+        run: |
+          docker run -d --name tam -p 8002:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla.json 2
+          docker run -d --name alt -p 8003:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla_sub.json 2
+          for p in 8002 8003; do
+            for i in $(seq 1 60); do
+              curl -sf "http://localhost:$p/status" >/dev/null && echo "$p hazır" && break
+              sleep 5
+            done
+          done
+          docker logs tam 2>&1 | tail -5
+
+      - name: Rota testleri
+        run: python3 scripts/test_rotalar.py w
+
+      - name: Rapor
+        if: always()
+        run: |
+          {
+            echo "# 1. aşama raporu"
+            cat w/rapor-veri.md 2>/dev/null || echo "veri raporu yok"
+            echo
+            echo '## Boyutlar'
+            echo '```'
+            cat w/boyut.json 2>/dev/null || echo "boyut yok"
+            echo '```'
+            cat w/rapor-rota.md 2>/dev/null || echo "rota raporu yok"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          docker logs alt 2>&1 | tail -20 || true
+
+      - name: Raporları sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapor
+          path: |
+            w/*.md
+            w/*.json
