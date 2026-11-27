@@ -191,23 +191,43 @@ def main():
             s.append(f"| {a} → {b} | HATA {hata} | | | |")
             basarisiz += 1
             continue
-        ss = sik(sekil_al(serbest["trip"]))
-        son_ic = max((i for i, (la, lo) in enumerate(ss)
-                      if not any(icinde(la, lo, h) for h in BOLGELER)), default=None)
+        # Aday giriş noktaları: bölge sınırının 250 m dışında, her ~400 m'de bir nokta
+        halka = BOLGELER[0]
+        merkez = (sum(y for _, y in halka) / len(halka), sum(x for x, _ in halka) / len(halka))
+        adaylar = []
+        for (x1, y1), (x2, y2) in zip(halka, halka[1:]):
+            L = math.hypot((x2 - x1) * 84000, (y2 - y1) * 111000)
+            for k in range(max(1, int(L / 400))):
+                t = k / max(1, int(L / 400))
+                la, lo = y1 + (y2 - y1) * t, x1 + (x2 - x1) * t
+                adaylar.append((la, lo))
+
+        def disari(la, lo, m=250):
+            d = math.hypot((la - merkez[0]) * 111000, (lo - merkez[1]) * 84000) or 1
+            return la + (la - merkez[0]) / d * m, lo + (lo - merkez[1]) / d * m
+
+        adaylar = [disari(la, lo) for la, lo in adaylar]
+        en_iyi = None
+        for la, lo in adaylar:
+            if any(icinde(la, lo, h) for h in BOLGELER):
+                continue
+            N["_giris"] = (la, lo)
+            c2, e2 = iste(govde("_giris", b, yasak=False))
+            if e2:
+                continue
+            ic2 = icerideki_m(sekil_al(c2["trip"]))
+            if en_iyi is None or ic2 < en_iyi[0]:
+                en_iyi = (ic2, (la, lo), c2)
         p1 = p2 = None
         h1 = h2 = "giriş bulunamadı"
-        geri = 0
-        if son_ic is not None:
-            for geri in (0, 7, 20, 40, 70, 100):  # 15 m adımlar: 0..1.5 km geri
-                k = max(0, son_ic - geri)
-                N["_giris"] = ss[k]
-                p1, h1 = iste(govde(a, "_giris"))
-                if not h1:
-                    p2, h2 = iste(govde("_giris", b, yasak=False))
-                    break
+        geri = len(adaylar)
+        if en_iyi:
+            N["_giris"] = en_iyi[1]
+            p2, h2 = en_iyi[2], None
+            p1, h1 = iste(govde(a, "_giris"))
         ic = icerideki_m(sekil_al(p1["trip"])) + icerideki_m(sekil_al(p2["trip"]))
         km = p1["trip"]["summary"]["length"] + p2["trip"]["summary"]["length"]
-        s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | {ic} m (geri {geri * 15} m) | "
+        s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | {ic} m ({geri} aday) | "
                  f"{km:.1f} | {serbest['trip']['summary']['length']:.1f} |")
 
     s += ["", "## Virajlı yol testi (aday rotalar, en fazla %30 daha uzun süre)", "",
