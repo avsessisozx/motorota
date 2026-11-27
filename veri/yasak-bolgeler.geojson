@@ -1,0 +1,67 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "ad": "Mecidiyeköy - Şişli - Zincirlikuyu",
+    "kural": "Yolda asla girilmez. Varış içerideyse rota oluştururken uyarı verilir."
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       29.02549,
+       41.07178
+      ],
+      [
+       29.03653,
+       41.05932
+      ],
+      [
+       29.03834,
+       41.05074
+      ],
+      [
+       29.0319,
+       41.04601
+      ],
+      [
+       29.01263,
+       41.04173
+      ],
+      [
+       28.98294,
+       41.0435
+      ],
+      [
+       28.9656,
+       41.04979
+      ],
+      [
+       28.95668,
+       41.06075
+      ],
+      [
+       28.96059,
+       41.07125
+      ],
+      [
+       28.97254,
+       41.08005
+      ],
+      [
+       28.99497,
+       41.08209
+      ],
+      [
+       29.02549,
+       41.07178
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

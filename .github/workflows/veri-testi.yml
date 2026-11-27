@@ -27,27 +27,47 @@ jobs:
         run: |
           pip install osmium==4.3.2
           docker pull "$VIMG"
-          docker run --rm --entrypoint sh "$VIMG" -c 'ls /usr/local/bin /usr/bin | grep -i valhalla || true'
+
+      - name: Rota dosyaları önbelleği
+        id: onbellek
+        uses: actions/cache@v4
+        with:
+          path: |
+            w/tiles
+            w/admins.sqlite
+            w/veri.json
+            w/rapor-veri.md
+          key: tiles-v1-${{ hashFiles('veri/yol-silme.txt', 'scripts/veri_hazirla.py') }}
 
       - name: Türkiye haritasını indir
+        if: steps.onbellek.outputs.cache-hit != 'true'
         run: |
           mkdir -p w
           curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
           ls -lh w
 
       - name: Yolları sil ve şerit verisini ölç
+        if: steps.onbellek.outputs.cache-hit != 'true'
         run: python3 scripts/veri_hazirla.py w/turkey.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w
 
-      - name: Valhalla rota dosyalarını üret
+      - name: Valhalla ayar dosyası
         run: |
-          V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
-          $V --entrypoint valhalla_build_config "$VIMG" \
+          mkdir -p w
+          docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w --entrypoint valhalla_build_config "$VIMG" \
             --mjolnir-tile-dir /w/tiles \
             --mjolnir-tile-extract /w/yok.tar \
             --mjolnir-admin /w/admins.sqlite \
-            --service-limits-motorcycle-max-distance 2000000 > w/valhalla.json
+            --service-limits-motorcycle-max-distance 2000000 \
+            --service-limits-max-exclude-polygons-length 200000 \
+            --service-limits-max-alternates 3 > w/valhalla.json
+
+      - name: Valhalla rota dosyalarını üret
+        if: steps.onbellek.outputs.cache-hit != 'true'
+        run: |
+          V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
           $V --entrypoint valhalla_build_admins "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
           time $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
+          rm -f w/*.pbf
           du -sh w/tiles w/tiles/* || true
 
       - name: Paketleri hazırla
@@ -73,11 +93,15 @@ jobs:
       - name: Rota testleri
         run: python3 scripts/test_rotalar.py w
 
+      - name: Yasak bölge ve virajlı yol testleri
+        if: always()
+        run: python3 scripts/test_yasak_viraj.py w
+
       - name: Rapor
         if: always()
         run: |
           {
-            echo "# 1. aşama raporu"
+            echo "# Test raporu"
             cat w/rapor-veri.md 2>/dev/null || echo "veri raporu yok"
             echo
             echo '## Boyutlar'
@@ -85,8 +109,9 @@ jobs:
             cat w/boyut.json 2>/dev/null || echo "boyut yok"
             echo '```'
             cat w/rapor-rota.md 2>/dev/null || echo "rota raporu yok"
+            cat w/rapor-yasak-viraj.md 2>/dev/null || echo "yasak/viraj raporu yok"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          docker logs kor 2>&1 | tail -10 || true
+          docker logs tam 2>&1 | grep -iE "warn|error" | tail -10 || true
 
       - name: Raporları sakla
         if: always()
