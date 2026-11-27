@@ -19,11 +19,13 @@ with open(os.path.join(KOK, "veri", "yasak-bolgeler.geojson"), encoding="utf-8")
 
 N = {
     "Okmeydanı": (41.0650, 28.9550),
-    "Ortaköy": (41.0475, 29.0260),
+    "Ortaköy (içeride)": (41.0475, 29.0260),
+    "Bebek": (41.0770, 29.0430),
+    "Kabataş": (41.0365, 28.9930),
     "Taksim": (41.0370, 28.9850),
     "Levent": (41.0820, 29.0100),
     "Kağıthane": (41.0800, 28.9700),
-    "Beşiktaş iskele": (41.0420, 29.0070),
+    "Beşiktaş iskele (sınırda)": (41.0420, 29.0070),
     "Nişantaşı (içeride)": (41.0500, 28.9940),
     "Kadıköy": (40.9903, 29.0290),
     "Şile": (41.1760, 29.6120),
@@ -117,8 +119,11 @@ def main():
     s = ["## Yasak bölge testi (Mecidiyeköy - Şişli - Zincirlikuyu)", "",
          "| Rota | Yasaksız km | Yasaklı km | Yasaklı rotada bölge içinde |", "|---|---|---|---|"]
     basarisiz = 0
-    for a, b in [("Okmeydanı", "Ortaköy"), ("Taksim", "Levent"), ("Kağıthane", "Beşiktaş iskele"),
-                 ("Levent", "Kadıköy"), ("Ortaköy", "Okmeydanı")]:
+    for a, b in [("Okmeydanı", "Bebek"), ("Taksim", "Levent"), ("Kağıthane", "Kabataş"),
+                 ("Levent", "Kadıköy"), ("Bebek", "Okmeydanı")]:
+        for x in (a, b):
+            if any(icinde(N[x][0], N[x][1], h) for h in BOLGELER):
+                s.append(f"| UYARI: {x} bölgenin içinde, test noktası yanlış | | | |")
         serbest, _ = iste(govde(a, b, yasak=False))
         yasakli, hata = iste(govde(a, b))
         km0 = f"{serbest['trip']['summary']['length']:.1f}" if serbest else "-"
@@ -132,28 +137,63 @@ def main():
         s.append(f"| {a} → {b} | {km0} | {yasakli['trip']['summary']['length']:.1f} | "
                  f"{'GİRDİ ~' + str(ic) + ' m' if ic else 'girmedi'} |")
 
-    s += ["", "### Varış bölgenin içinde", ""]
-    yasakli, hata = iste(govde("Taksim", "Nişantaşı (içeride)"))
-    if hata:
-        s.append(f"- Yasak açıkken: rota yok ({hata})")
-    else:
-        s.append(f"- Yasak açıkken: rota var, bölge içinde ~{icerideki_m(sekil_al(yasakli['trip']))} m")
-    serbest, _ = iste(govde("Taksim", "Nişantaşı (içeride)", yasak=False))
-    if serbest:
-        s.append(f"- Yasak kapalıyken: bölge içinde ~{icerideki_m(sekil_al(serbest['trip']))} m")
-
-    s += ["", "## Virajlı yol testi (alternatif rotalar)", "",
-          "| Rota | Seçenek | km | dk | Viraj puanı (°/km) |", "|---|---|---|---|---|"]
-    for a, b in [("Kadıköy", "Şile"), ("Bursa", "Uludağ")]:
-        cevap, hata = iste(govde(a, b, yasak=False, ek={"alternates": 3}))
+    s += ["", "### Varış bölgenin içinde (iki parçalı rota: dışarıdan en yakın girişe, sonra varışa)", "",
+          "| Rota | Yasaksız: içeride | İki parçalı: içeride | İki parçalı km | Yasaksız km |",
+          "|---|---|---|---|---|"]
+    for a, b in [("Taksim", "Nişantaşı (içeride)"), ("Okmeydanı", "Ortaköy (içeride)"),
+                 ("Levent", "Beşiktaş iskele (sınırda)"), ("Kadıköy", "Nişantaşı (içeride)")]:
+        serbest, hata = iste(govde(a, b, yasak=False))
         if hata:
-            s.append(f"| {a} → {b} | HATA | | | {hata} |")
+            s.append(f"| {a} → {b} | HATA {hata} | | | |")
+            basarisiz += 1
             continue
-        triplar = [cevap["trip"]] + [x["trip"] for x in cevap.get("alternates", [])]
-        for i, t in enumerate(triplar):
-            ad = "ana" if i == 0 else f"alternatif {i}"
-            s.append(f"| {a} → {b} | {ad} | {t['summary']['length']:.1f} | "
-                     f"{t['summary']['time'] / 60:.0f} | {viraj_puani(sekil_al(t)):.0f} |")
+        ss = sik(sekil_al(serbest["trip"]))
+        giris = None
+        for la, lo in reversed(ss):
+            if not any(icinde(la, lo, h) for h in BOLGELER):
+                giris = (la, lo)
+                break
+        N["_giris"] = giris
+        p1, h1 = iste(govde(a, "_giris"))
+        p2, h2 = iste(govde("_giris", b, yasak=False))
+        if h1 or h2:
+            s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | HATA {h1 or h2} | | |")
+            basarisiz += 1
+            continue
+        ic = icerideki_m(sekil_al(p1["trip"])) + icerideki_m(sekil_al(p2["trip"]))
+        km = p1["trip"]["summary"]["length"] + p2["trip"]["summary"]["length"]
+        s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | {ic} m | {km:.1f} | "
+                 f"{serbest['trip']['summary']['length']:.1f} |")
+
+    s += ["", "## Virajlı yol testi (aday rotalar, en fazla %30 daha uzun süre)", "",
+          "| Rota | Aday | km | dk | Viraj puanı (°/km) | Seçilen |", "|---|---|---|---|---|---|"]
+    adaylar = {
+        "normal": {},
+        "otoyolsuz": {"costing_options": {"motorcycle": {"use_highways": 0.0}}},
+        "otoyolsuz+ikincil": {"costing_options": {"motorcycle": {"use_highways": 0.0, "use_trails": 1.0}}},
+        "kısa": {"costing_options": {"motorcycle": {"shortest": True}}},
+    }
+    for a, b in [("Kadıköy", "Şile"), ("Bursa", "Uludağ"), ("Taksim", "Levent")]:
+        liste = []
+        for ad, ek in adaylar.items():
+            ek = dict(ek, alternates=2)
+            cevap, hata = iste(govde(a, b, yasak=True, ek=ek))
+            if hata:
+                continue
+            triplar = [cevap["trip"]] + [x["trip"] for x in cevap.get("alternates", [])]
+            for i, t in enumerate(triplar):
+                liste.append((f"{ad}{'' if i == 0 else ' alt' + str(i)}", t))
+        if not liste:
+            s.append(f"| {a} → {b} | HATA | | | | |")
+            continue
+        en_hizli = min(t["summary"]["time"] for _, t in liste)
+        uygun = [(ad, t, viraj_puani(sekil_al(t))) for ad, t in liste
+                 if t["summary"]["time"] <= en_hizli * 1.3]
+        secilen = max(uygun, key=lambda x: x[2])[0]
+        for ad, t in liste:
+            v = viraj_puani(sekil_al(t))
+            s.append(f"| {a} → {b} | {ad} | {t['summary']['length']:.1f} | {t['summary']['time'] / 60:.0f} "
+                     f"| {v:.0f} | {'✔' if ad == secilen else ''} |")
 
     s += ["", f"Yasak bölge ihlali / hata: {basarisiz}", ""]
     metin = "\n".join(s)
