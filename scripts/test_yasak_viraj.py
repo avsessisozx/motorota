@@ -114,6 +114,40 @@ def viraj_puani(sekil):
     return toplam / (uz / 1000) if uz else 0
 
 
+def yol_viraj_puani(trip):
+    """Sadece yol boyunca kıvrılmayı ölçer: kavşak dönüşleri (manevra başı/sonu) sayılmaz."""
+    toplam_derece = 0.0
+    toplam_km = 0.0
+    for leg in trip["legs"]:
+        sekil = polyline6(leg["shape"])
+        for m in leg["maneuvers"]:
+            parca = sekil[m["begin_shape_index"]:m["end_shape_index"] + 1]
+            if len(parca) < 3:
+                continue
+            uz = sum(math.hypot((d - b) * 84000, (c - a) * 111000)
+                     for (a, b), (c, d) in zip(parca, parca[1:]))
+            if uz < 300:
+                continue
+            # baştan ve sondan 40 m kırp
+            def kirp(p):
+                kalan = 40.0
+                while len(p) > 2:
+                    (a, b), (c, d) = p[0], p[1]
+                    L = math.hypot((d - b) * 84000, (c - a) * 111000)
+                    if L > kalan:
+                        break
+                    kalan -= L
+                    p = p[1:]
+                return p
+            ic = kirp(kirp(parca)[::-1])[::-1]
+            if len(ic) < 3:
+                continue
+            km = uz / 1000
+            toplam_derece += viraj_puani(ic) * km
+            toplam_km += km
+    return toplam_derece / toplam_km if toplam_km else 0
+
+
 def main():
     rapor = sys.argv[1]
     s = ["## Yasak bölge testi (Mecidiyeköy - Şişli - Zincirlikuyu)", "",
@@ -137,6 +171,16 @@ def main():
         s.append(f"| {a} → {b} | {km0} | {yasakli['trip']['summary']['length']:.1f} | "
                  f"{'GİRDİ ~' + str(ic) + ' m' if ic else 'girmedi'} |")
 
+    s += ["", "### Teşhis: Bebek → Okmeydanı", ""]
+    for ad, g in [("yasaklı, doğrudan", govde("Bebek", "Okmeydanı")),
+                  ("yasaklı, Levent üzerinden", {**govde("Bebek", "Okmeydanı"),
+                   "locations": [{"lat": N["Bebek"][0], "lon": N["Bebek"][1]},
+                                 {"lat": N["Levent"][0], "lon": N["Levent"][1], "type": "through"},
+                                 {"lat": N["Okmeydanı"][0], "lon": N["Okmeydanı"][1]}]}),
+                  ("Bebek → Levent", govde("Bebek", "Levent")),
+                  ("Levent → Okmeydanı", govde("Levent", "Okmeydanı"))]:
+        c, h = iste(g)
+        s.append(f"- {ad}: {h if h else str(round(c['trip']['summary']['length'], 1)) + ' km'}")
     s += ["", "### Varış bölgenin içinde (iki parçalı rota: dışarıdan en yakın girişe, sonra varışa)", "",
           "| Rota | Yasaksız: içeride | İki parçalı: içeride | İki parçalı km | Yasaksız km |",
           "|---|---|---|---|---|"]
@@ -148,22 +192,23 @@ def main():
             basarisiz += 1
             continue
         ss = sik(sekil_al(serbest["trip"]))
-        giris = None
-        for la, lo in reversed(ss):
-            if not any(icinde(la, lo, h) for h in BOLGELER):
-                giris = (la, lo)
-                break
-        N["_giris"] = giris
-        p1, h1 = iste(govde(a, "_giris"))
-        p2, h2 = iste(govde("_giris", b, yasak=False))
-        if h1 or h2:
-            s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | HATA {h1 or h2} | | |")
-            basarisiz += 1
-            continue
+        son_ic = max((i for i, (la, lo) in enumerate(ss)
+                      if not any(icinde(la, lo, h) for h in BOLGELER)), default=None)
+        p1 = p2 = None
+        h1 = h2 = "giriş bulunamadı"
+        geri = 0
+        if son_ic is not None:
+            for geri in (0, 7, 20, 40, 70, 100):  # 15 m adımlar: 0..1.5 km geri
+                k = max(0, son_ic - geri)
+                N["_giris"] = ss[k]
+                p1, h1 = iste(govde(a, "_giris"))
+                if not h1:
+                    p2, h2 = iste(govde("_giris", b, yasak=False))
+                    break
         ic = icerideki_m(sekil_al(p1["trip"])) + icerideki_m(sekil_al(p2["trip"]))
         km = p1["trip"]["summary"]["length"] + p2["trip"]["summary"]["length"]
-        s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | {ic} m | {km:.1f} | "
-                 f"{serbest['trip']['summary']['length']:.1f} |")
+        s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | {ic} m (geri {geri * 15} m) | "
+                 f"{km:.1f} | {serbest['trip']['summary']['length']:.1f} |")
 
     s += ["", "## Virajlı yol testi (aday rotalar, en fazla %30 daha uzun süre)", "",
           "| Rota | Aday | km | dk | Viraj puanı (°/km) | Seçilen |", "|---|---|---|---|---|---|"]
@@ -187,11 +232,11 @@ def main():
             s.append(f"| {a} → {b} | HATA | | | | |")
             continue
         en_hizli = min(t["summary"]["time"] for _, t in liste)
-        uygun = [(ad, t, viraj_puani(sekil_al(t))) for ad, t in liste
+        uygun = [(ad, t, yol_viraj_puani(t)) for ad, t in liste
                  if t["summary"]["time"] <= en_hizli * 1.3]
         secilen = max(uygun, key=lambda x: x[2])[0]
         for ad, t in liste:
-            v = viraj_puani(sekil_al(t))
+            v = yol_viraj_puani(t)
             s.append(f"| {a} → {b} | {ad} | {t['summary']['length']:.1f} | {t['summary']['time'] / 60:.0f} "
                      f"| {v:.0f} | {'✔' if ad == secilen else ''} |")
 
