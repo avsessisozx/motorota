@@ -20,6 +20,8 @@ NOKTALAR = {
     "Gebze": (40.8020, 29.4300),
     "Yalova": (40.6550, 29.2750),
     "Ankara Kızılay": (39.9208, 32.8541),
+    "Bolu merkez": (40.7350, 31.6070),
+    "Kastamonu": (41.3760, 33.7760),
 }
 ROTALAR = [
     ("Bakırköy", "Kadıköy", "Avrasya Tüneli normalde en kısa yol"),
@@ -30,7 +32,8 @@ ROTALAR = [
 AYARLAR = {
     "varsayılan": {},
     "otoyolsuz": {"use_highways": 0.0},
-    "ara yol/macera": {"use_trails": 0.7},
+    "ara yol/macera 0.7": {"use_trails": 0.7},
+    "ara yol/macera 1.0": {"use_trails": 1.0},
 }
 
 
@@ -148,21 +151,27 @@ def main():
             satir.append(f"| {a} → {b} | {ad} | {km:.1f} | {dk:.0f} | {sr}/{mn} | "
                          f"{'EVET: ' + ', '.join(ihlal) if ihlal else 'hayır'} |")
 
-    satir += ["", "## Katmanlı paket testi (ana yollar Türkiye + sokaklar sadece İstanbul)", "",
-              "| Rota | Sonuç | km | Tam haritaya göre fark |", "|---|---|---|---|"]
-    for a, b in [("Bakırköy", "Kadıköy"), ("Kadıköy", "Ankara Kızılay"),
-                 ("Ankara Kızılay", "Kadıköy")]:
-        tam, _ = rota(8002, a, b, {})
-        alt, hata = rota(8003, a, b, {})
-        if hata:
-            satir.append(f"| {a} → {b} | ÇALIŞMADI: {hata} | | |")
-            continue
-        km = alt["trip"]["summary"]["length"]
-        fark = ""
-        if tam:
-            t = tam["trip"]["summary"]["length"]
-            fark = f"{km - t:+.1f} km"
-        satir.append(f"| {a} → {b} | çalıştı | {km:.1f} | {fark} |")
+    satir += ["", "## Paket testleri (ana yollar tüm Türkiye + sokaklar sadece indirilen yerde)", "",
+              "| Paket | Rota | Sonuç | km | Tam haritaya göre fark |", "|---|---|---|---|---|"]
+    paket_testleri = [
+        (8003, "sadece İstanbul", [("Bakırköy", "Kadıköy"), ("Kadıköy", "Ankara Kızılay")]),
+        (8004, "İstanbul + Ankara merkezi", [("Kadıköy", "Ankara Kızılay"),
+                                            ("Ankara Kızılay", "Kadıköy")]),
+        (8005, "rota koridoru", [("Kadıköy", "Ankara Kızılay"), ("Bolu merkez", "Ankara Kızılay"),
+                                 ("Kastamonu", "Ankara Kızılay")]),
+    ]
+    for port, paket, rotalar in paket_testleri:
+        for a, b in rotalar:
+            tam, _ = rota(8002, a, b, {})
+            alt, hata = rota(port, a, b, {})
+            if hata:
+                satir.append(f"| {paket} | {a} → {b} | ÇALIŞMADI: {hata[:120]} | | |")
+                continue
+            km = alt["trip"]["summary"]["length"]
+            fark = ""
+            if tam:
+                fark = f"{km - tam['trip']['summary']['length']:+.1f} km"
+            satir.append(f"| {paket} | {a} → {b} | çalıştı | {km:.1f} | {fark} |")
 
     satir += ["", f"Başarısız rota testi: {basarisiz}", ""]
     metin = "\n".join(satir)

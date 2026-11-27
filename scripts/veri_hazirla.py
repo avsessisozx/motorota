@@ -42,8 +42,9 @@ class Tarayici(osmium.SimpleHandler):
         hw = w.tags.get("highway")
         if not hw:
             return
-        # Yol silme: sadece köprü veya tünel olarak işaretli yollar
-        if "bridge" in w.tags or "tunnel" in w.tags:
+        # Yol silme: sadece köprü/tünel olarak işaretli ana yollar
+        # (aynı adı taşıyan küçük köy köprüleri silinmesin)
+        if ("bridge" in w.tags or "tunnel" in w.tags) and hw in ANA_YOLLAR:
             adlar = [tr_kucuk(w.tags.get(k, "")) for k in ISIM_ANAHTARLARI]
             for isim in self.isimler:
                 aranan = tr_kucuk(isim)

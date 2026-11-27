@@ -50,22 +50,25 @@ jobs:
           time $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
           du -sh w/tiles w/tiles/* || true
 
-      - name: Katmanlı paket hazırla
+      - name: Paketleri hazırla
         run: |
-          python3 scripts/katman_paketi.py w/tiles w/tiles_sub
-          jq '.mjolnir.tile_dir="/w/tiles_sub"' w/valhalla.json > w/valhalla_sub.json
+          python3 scripts/katman_paketi.py w/tiles w/tiles_ist istanbul 27.95,40.80,29.95,41.60
+          python3 scripts/katman_paketi.py w/tiles w/tiles_ist_ank istanbul_ankara_merkez 27.95,40.80,29.95,41.60 32.70,39.85,32.95,40.00
+          for p in ist ist_ank kor; do
+            jq ".mjolnir.tile_dir=\"/w/tiles_$p\"" w/valhalla.json > w/valhalla_$p.json
+          done
 
       - name: Rota sunucularını başlat
         run: |
-          docker run -d --name tam -p 8002:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla.json 2
-          docker run -d --name alt -p 8003:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla_sub.json 2
-          for p in 8002 8003; do
-            for i in $(seq 1 60); do
-              curl -sf "http://localhost:$p/status" >/dev/null && echo "$p hazır" && break
-              sleep 5
-            done
-          done
-          docker logs tam 2>&1 | tail -5
+          bekle() { for i in $(seq 1 60); do curl -sf "http://localhost:$1/status" >/dev/null && echo "$1 hazır" && return; sleep 5; done; echo "$1 açılmadı"; }
+          sunucu() { docker run -d --name "$1" -p "$2":8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" "/w/$3" 2; }
+          sunucu tam 8002 valhalla.json
+          sunucu ist 8003 valhalla_ist.json
+          sunucu istank 8004 valhalla_ist_ank.json
+          bekle 8002; bekle 8003; bekle 8004
+          python3 scripts/koridor.py w/tiles w/tiles_kor
+          sunucu kor 8005 valhalla_kor.json
+          bekle 8005
 
       - name: Rota testleri
         run: python3 scripts/test_rotalar.py w
@@ -83,7 +86,7 @@ jobs:
             echo '```'
             cat w/rapor-rota.md 2>/dev/null || echo "rota raporu yok"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          docker logs alt 2>&1 | tail -20 || true
+          docker logs kor 2>&1 | tail -10 || true
 
       - name: Raporları sakla
         if: always()
