@@ -55,7 +55,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq osmium-tool sqlite3 >/dev/null
-          pip install osmium==4.3.2 shapely==2.0.6 numpy
+          pip install osmium==4.3.2 "shapely>=2.1" numpy
           npm install -g @maplibre/maplibre-gl-style-spec@20 >/dev/null
           docker pull -q "$VIMG"
           curl -L --fail --retry 3 -o planetiler.jar \
