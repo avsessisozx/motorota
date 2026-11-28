@@ -24,7 +24,12 @@ adb shell cmd notification allow_listener $PKG/$PKG.yolculuk.BildirimDinleyici |
 adb shell settings get secure tts_default_synth || true
 adb shell cmd package query-services -a android.intent.action.TTS_SERVICE 2>/dev/null | head -20 || true
 adb logcat -c
-adb shell am instrument -w -r $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee "$CIKTI/test-sonuc.txt"
+# Her sınıf ayrı çalışır: biri çökerse diğerleri yine koşar.
+: > "$CIKTI/test-sonuc.txt"
+for SINIF in HataRaporuTesti HaritaTesti AramaTesti RotaTesti NavigasyonTesti; do
+  echo "=== $SINIF ===" | tee -a "$CIKTI/test-sonuc.txt"
+  adb shell am instrument -w -r -e class $PKG.$SINIF $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee -a "$CIKTI/test-sonuc.txt"
+done
 adb logcat -d > "$CIKTI/logcat.txt"
 adb pull /sdcard/Android/data/$PKG/files/ekran "$CIKTI/ekran" || true
 exit 0

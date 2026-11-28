@@ -22,6 +22,12 @@ for s in satirlar:
         mesaj_topla = False
     elif mesaj_topla:
         yigin.append(s)
+acik = None
+for s in satirlar:
+    if s.startswith("INSTRUMENTATION_STATUS: test="):
+        acik = s.split("=", 1)[1]
+    if s.startswith("INSTRUMENTATION_RESULT: shortMsg="):
+        sonuclar.append((f"{sinif}.{acik}", "ÇÖKTÜ", s.split("=", 1)[1]))
 ozet = ["| Test | Sonuç | Ayrıntı |", "|---|---|---|"]
 ozet += [f"| {a} | {d} | {m.replace('|', '/')} |" for a, d, m in sonuclar]
 metin = "\n".join(ozet)
@@ -29,7 +35,7 @@ print(metin)
 if os.environ.get("GITHUB_STEP_SUMMARY"):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
         f.write("## Emülatör testleri\n\n" + metin + "\n")
-kotu = [r for r in sonuclar if r[1] in ("HATA", "BAŞARISIZ")]
+kotu = [r for r in sonuclar if r[1] in ("HATA", "BAŞARISIZ", "ÇÖKTÜ")]
 tamam = any("OK (" in s or "FAILURES!!!" in s for s in satirlar)
 if kotu or not tamam or not sonuclar:
     print("Başarısız test var veya test çalışması tamamlanmadı.")

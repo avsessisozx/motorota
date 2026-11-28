@@ -27,13 +27,14 @@ class HaritaTesti {
     @Test
     fun a_haritaAciliyorVeBosDegil() {
         assumeTrue("veri-test paketi yok (/data/local/tmp/mr-veri)", veri.veriVar)
-        assertTrue("Harita durumu oluşmadı", TestYardimci.bekle(30_000) { HaritaKancasi.durum?.cameraState?.projection != null })
+        assertTrue("Harita durumu oluşmadı", TestYardimci.bekle(30_000) { HaritaKancasi.sorguGuvenli() })
         kural.runOnUiThread {
             val d = HaritaKancasi.durum!!
             d.cameraMode = NavigationCameraMode.FREE
             d.cameraState.position = CameraPosition(target = Position(28.9850, 41.0370), zoom = 14.0)
         }
         val ekran = kural.activity.resources.displayMetrics.let { m -> (m.widthPixels / m.density) to (m.heightPixels / m.density) }
+        Thread.sleep(4000) // kamera değişiminden sonra çizim
         var ozellikSayisi = 0
         var yolSayisi = 0
         val bulundu =

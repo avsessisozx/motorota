@@ -29,13 +29,16 @@ object HaritaStili {
             kaynak = "yedek"
         }
         val kok = "file://" + (stilKlasoru?.absolutePath ?: "")
+        // veri/stil/README.md: {GLYPH} = glyphs klasörü, {SPRITE} = uzantısız sprite dosyası.
+        val glyph = if (stilKlasoru != null && File(stilKlasoru, "glyphs").isDirectory) "$kok/glyphs" else kok
+        val sprite = if (stilKlasoru != null && File(stilKlasoru, "sprite.json").exists()) "$kok/sprite" else kok
         val sonuc =
             ham.replace("pmtiles://{HARITA}", "pmtiles://file://$pmtiles")
                 .replace("pmtiles://file://{HARITA}", "pmtiles://file://$pmtiles")
                 .replace("file://{HARITA}", "pmtiles://file://$pmtiles")
                 .replace("{HARITA}", "pmtiles://file://$pmtiles")
-                .replace("{GLYPH}", kok)
-                .replace("{SPRITE}", kok)
+                .replace("{GLYPH}", glyph)
+                .replace("{SPRITE}", sprite)
         Gunluk.i(ETIKET, "Stil hazır (kaynak: $kaynak, ${sonuc.length} karakter)")
         return sonuc
     }

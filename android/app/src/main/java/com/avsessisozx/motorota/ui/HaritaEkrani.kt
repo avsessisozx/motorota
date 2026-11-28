@@ -254,10 +254,17 @@ private fun AltPanel(vm: AnaViewModel, durum: EkranDurumu, bolgelerAc: () -> Uni
                 }
                 else -> {
                     Text("Hedef için haritaya uzun basın veya arayın.", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { vm.modSec(HaritaModu.BOLGE_CIZ) }) { Text("Bölge çiz") }
-                        FilledTonalButton(onClick = { vm.modSec(HaritaModu.YOL_SIL) }) { Text("Yol sil") }
-                        FilledTonalButton(onClick = bolgelerAc) { Text("Bölgeler") }
+                    val kucuk = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalButton(onClick = { vm.modSec(HaritaModu.BOLGE_CIZ) }, Modifier.weight(1f), contentPadding = kucuk) {
+                            Text("Bölge çiz", maxLines = 1)
+                        }
+                        FilledTonalButton(onClick = { vm.modSec(HaritaModu.YOL_SIL) }, Modifier.weight(1f), contentPadding = kucuk) {
+                            Text("Yol sil", maxLines = 1)
+                        }
+                        FilledTonalButton(onClick = bolgelerAc, Modifier.weight(1f), contentPadding = kucuk) {
+                            Text("Bölgeler", maxLines = 1)
+                        }
                     }
                 }
             }

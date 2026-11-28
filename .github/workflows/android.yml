@@ -107,6 +107,7 @@ jobs:
           disk-size: 8G
           sdcard-path-or-size: 2G
           ram-size: 4096M
+          profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
           script: bash android/ci/emulator-testi.sh apk mr-veri test-cikti

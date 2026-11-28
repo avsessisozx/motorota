@@ -249,8 +249,8 @@ class AnaViewModel(private val app: MotoRota) :
     }
 
     private fun yolBul(ekran: DpOffset, projeksiyon: CameraProjection?) {
-        if (projeksiyon == null) {
-            mesaj("Harita hazır değil")
+        if (projeksiyon == null || !com.avsessisozx.motorota.harita.HaritaKancasi.sorguGuvenli()) {
+            mesaj("Harita hazır değil, birkaç saniye sonra tekrar dokunun")
             return
         }
         val r = 14.dp
