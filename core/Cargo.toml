@@ -1,0 +1,32 @@
+[package]
+name = "motorota_core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "MotoRota navigasyon çekirdeği (rota planlama, yasak bölge, virajlı yol, arama)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "motorota_core"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+uniffi = "0.31"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[build-dependencies]
+uniffi = { version = "0.31", features = ["build"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

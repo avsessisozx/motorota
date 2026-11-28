@@ -89,6 +89,10 @@ pub trait RotaMotoru: Send + Sync {
    (Kotlin uyarı gösterir). `true` ise iki parçalı rota: bölge sınırının 250 m dışında, her 400 m'de
    bir aday giriş noktası; varışa bölge içinde en az metreyle ulaşan aday seçilir; ilk parça yasaklı,
    ikinci parça yasaksız; iki cevap tek OSRM rotada (iki bacak) birleştirilir.
+   Adaylar, varış parçasının bölge içi metresine göre sıralanır; ilk parçası (yasaklı) da bulunan
+   ilk aday seçilir (CI'da bazı adaylarda ilk parça "No path" verdi). Varış bölgede olmasa da yasaklı
+   rota "No path" verirse (sınırdaki noktalar, tek yönlü yollar) aynı iki parçalı yöntem uygulanır.
+   Hiçbir aday çalışmazsa yasaksız tek rota + uyarı.
 4. Virajlı mod: aday istekler (normal, otoyolsuz, kısa) × `alternates: 2`; süresi en hızlının
    (1 + tolerans) katını geçmeyenler arasından **kavşak dönüşleri hariç** viraj puanı en yüksek olan.
    Puan: her manevranın şekli, baştan/sondan 40 m kırpılmış, 300 m'den kısa olanlar hariç,
