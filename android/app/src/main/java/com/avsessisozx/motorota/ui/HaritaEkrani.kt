@@ -61,6 +61,8 @@ import com.stadiamaps.ferrostar.maplibreui.NavigationMapClickResult
 import com.stadiamaps.ferrostar.maplibreui.runtime.NavigationCameraMode
 import com.stadiamaps.ferrostar.maplibreui.runtime.rememberNavigationMapState
 import com.stadiamaps.ferrostar.maplibreui.views.DynamicallyOrientingNavigationView
+import androidx.compose.foundation.layout.PaddingValues
+import com.stadiamaps.ferrostar.core.boundingBox
 import kotlinx.coroutines.flow.first
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.style.BaseStyle
@@ -91,6 +93,13 @@ fun HaritaEkrani(vm: AnaViewModel, menuAc: () -> Unit, bolgelerAc: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.konum.first { it != null }
         if (haritaDurumu.cameraMode == NavigationCameraMode.FREE) haritaDurumu.recenter(isNavigating = false)
+    }
+    // Rota önizlemesi gelince tüm rotayı ekrana sığdır.
+    val onizlemeRota = durum.onizleme?.rota
+    LaunchedEffect(onizlemeRota) {
+        onizlemeRota?.geometry?.boundingBox()?.let {
+            haritaDurumu.showRouteOverview(it, PaddingValues(start = 40.dp, end = 40.dp, top = 140.dp, bottom = 260.dp))
+        }
     }
     if (navigasyonda) KeepScreenOnDisposableEffect()
 

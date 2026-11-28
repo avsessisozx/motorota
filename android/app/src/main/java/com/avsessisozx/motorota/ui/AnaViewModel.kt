@@ -134,7 +134,7 @@ class AnaViewModel(private val app: MotoRota) :
         viewModelScope.launch {
             try {
                 val s = withContext(Dispatchers.Default) { app.planlayici.planla(h.baslangic, h.konum, izin) }
-                _durum.update { it.copy(onizleme = s, mesaj = s.plan.uyari ?: it.mesaj) }
+                _durum.update { it.copy(onizleme = s) }
             } catch (e: PlanHatasi.YasakBolgeGerekli) {
                 _durum.update { it.copy(yasakSorusu = h) }
             } catch (e: PlanHatasi) {
