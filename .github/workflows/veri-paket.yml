@@ -1,0 +1,288 @@
+name: Veri paketi
+
+# Telefona inecek veri paketini üretir ve GitHub Release olarak yayınlar.
+# test     -> sadece İstanbul kutusu, etiket veri-test (dosyalar üzerine yazılır)
+# turkiye  -> tüm Türkiye, etiket veri-AAAA-AA-GG
+
+on:
+  workflow_dispatch:
+    inputs:
+      kapsam:
+        description: "Kapsam"
+        type: choice
+        options: [test, turkiye]
+        default: test
+  push:
+    branches: [isci/veri]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: veri-paket-${{ github.event.inputs.kapsam || 'test' }}
+  cancel-in-progress: false
+
+jobs:
+  paket:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      VIMG: ghcr.io/valhalla/valhalla:latest
+      TSIMG: maptiler/tileserver-gl:latest
+      KAPSAM: ${{ github.event.inputs.kapsam || 'test' }}
+      KUTU: "27.95,40.80,29.95,41.60"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Disk yeri aç
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+          free -g
+          nproc
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Araçları kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool sqlite3 >/dev/null
+          pip install osmium==4.3.2 shapely==2.0.6 numpy
+          npm install -g @maplibre/maplibre-gl-style-spec@20 >/dev/null
+          docker pull -q "$VIMG"
+          curl -L --fail --retry 3 -o planetiler.jar \
+            https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar
+          java -jar planetiler.jar --help 2>&1 | head -3 || true
+
+      - name: Sürümleri logla
+        run: |
+          mkdir -p w
+          {
+            echo "## Sürümler"
+            echo
+            echo "- Valhalla imajı: $(docker image inspect "$VIMG" --format '{{index .RepoDigests 0}}')"
+            echo "- Valhalla imaj etiketleri: $(docker image inspect "$VIMG" --format '{{json .Config.Labels}}')"
+            V=$(docker run --rm --entrypoint valhalla_service "$VIMG" --version 2>&1 | head -1 || true)
+            echo "- valhalla_service --version: \`$V\`"
+            B=$(docker run --rm --entrypoint valhalla_build_tiles "$VIMG" --version 2>&1 | head -1 || true)
+            echo "- valhalla_build_tiles --version: \`$B\`"
+            if docker manifest inspect ghcr.io/valhalla/valhalla:3.9.2 >/dev/null 2>&1; then
+              echo "- ghcr.io/valhalla/valhalla:3.9.2 etiketi VAR"
+            else
+              echo "- ghcr.io/valhalla/valhalla:3.9.2 etiketi bulunamadı"
+            fi
+            echo "- planetiler: $(unzip -p planetiler.jar META-INF/MANIFEST.MF | grep -i version | tr -d '\r' | tr '\n' ' ')"
+            echo
+          } | tee w/rapor-surum.md
+
+      - name: Stili doğrula
+        run: |
+          gl-style-validate veri/stil/stil.json
+          python3 - <<'E'
+          import json, os, sys
+          s = json.load(open("veri/stil/stil.json"))
+          assert s["sources"]["openmaptiles"]["url"] == "pmtiles://{HARITA}"
+          assert s["glyphs"] == "{GLYPH}/{fontstack}/{range}.pbf" and s["sprite"] == "{SPRITE}"
+          fontlar = {tuple(l["layout"]["text-font"]) for l in s["layers"] if "text-font" in l.get("layout", {})}
+          for fs in fontlar:
+              for f in fs:
+                  for r in ("0-255", "256-511"):
+                      p = f"veri/stil/glyphs/{f}/{r}.pbf"
+                      assert os.path.getsize(p) > 1000, p
+          sp = json.load(open("veri/stil/sprite.json"))
+          print("fontlar:", fontlar, "simge sayısı:", len(sp))
+          E
+
+      - name: Türkiye haritasını indir
+        run: |
+          curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+          osmium fileinfo w/turkey.osm.pbf | grep -iE "timestamp|bbox|size" | head
+          if [ "$KAPSAM" = test ]; then
+            osmium extract -s smart -b "$KUTU" --set-bounds w/turkey.osm.pbf -o w/kesit.osm.pbf --overwrite
+            rm w/turkey.osm.pbf
+          else
+            mv w/turkey.osm.pbf w/kesit.osm.pbf
+          fi
+          ls -lh w
+
+      # ---------------- rota.tar ----------------
+      - name: Rota dosyaları önbelleği (main ile aynı anahtar, sadece Türkiye)
+        id: onbellek
+        if: env.KAPSAM == 'turkiye'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            w/tiles
+            w/admins.sqlite
+            w/veri.json
+            w/rapor-veri.md
+          key: tiles-v1-${{ hashFiles('veri/yol-silme.txt', 'scripts/veri_hazirla.py') }}
+
+      - name: Valhalla ayar dosyası
+        run: |
+          docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w --entrypoint valhalla_build_config "$VIMG" \
+            --mjolnir-tile-dir /w/tiles \
+            --mjolnir-tile-extract /w/rota.tar \
+            --mjolnir-admin /w/admins.sqlite \
+            --service-limits-motorcycle-max-distance 2000000 \
+            --service-limits-max-exclude-polygons-length 200000 \
+            --service-limits-max-alternates 3 > w/valhalla.json
+
+      - name: Yolları sil ve Valhalla rota dosyalarını üret
+        if: steps.onbellek.outputs.cache-hit != 'true'
+        run: |
+          python3 scripts/veri_hazirla.py w/kesit.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w
+          V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
+          $V --entrypoint valhalla_build_admins "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
+          time $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
+          rm -f w/motorota.osm.pbf
+
+      - name: rota.tar oluştur
+        run: |
+          du -sh w/tiles
+          docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w --entrypoint valhalla_build_extract "$VIMG" \
+            -c /w/valhalla.json -v --overwrite
+          ls -lh w/rota.tar
+          tar -tf w/rota.tar | head -5
+          echo "tar içindeki dosya sayısı: $(tar -tf w/rota.tar | wc -l)"
+
+      - name: rota.tar doğrula (sadece tile_extract, tile_dir boş)
+        run: |
+          mkdir -p w/bos
+          jq '.mjolnir.tile_dir="/w/bos" | .mjolnir.tile_extract="/w/rota.tar" | .mjolnir.admin="/w/yok.sqlite" | .mjolnir.timezone="/w/yok_tz.sqlite"' \
+            w/valhalla.json > w/valhalla_tar.json
+          mv w/tiles w/tiles_gizli
+          docker run -d --name tar -p 8002:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla_tar.json 2
+          for i in $(seq 1 60); do curl -sf localhost:8002/status >/dev/null && break; sleep 5; done
+          curl -s localhost:8002/status; echo
+          python3 scripts/test_rota_tar.py http://localhost:8002 w/rapor-rota-tar.md
+          docker logs tar 2>&1 | grep -iE "tile_extract|extract|warn|error" | head -10 || true
+          docker rm -f tar
+          mv w/tiles_gizli w/tiles
+
+      # ---------------- arama.sqlite ----------------
+      - name: arama.sqlite üret
+        run: |
+          osmium tags-filter w/kesit.osm.pbf \
+            n/name w/name nw/addr:housenumber nwr/amenity=fuel \
+            nw/shop=motorcycle,motorcycle_repair,car_repair,tyres nw/craft=motorcycle_repair \
+            nwr/boundary=administrative -o w/arama-girdi.osm.pbf --overwrite
+          ls -lh w/arama-girdi.osm.pbf
+          python3 scripts/arama_uret.py w/arama-girdi.osm.pbf w/arama.sqlite w/rapor-arama-uret.md
+          rm -f w/arama-girdi.osm.pbf
+          ls -lh w/arama.sqlite
+
+      - name: arama.sqlite doğrula
+        run: python3 scripts/test_arama.py w/arama.sqlite w/rapor-arama.md
+
+      # ---------------- harita.pmtiles ----------------
+      - name: Planetiler kaynak dosyaları önbelleği
+        uses: actions/cache@v4
+        with:
+          path: data/sources
+          key: planetiler-kaynak-v1
+
+      - name: harita.pmtiles üret
+        run: |
+          BELLEK=$(( $(free -g | awk '/Mem/{print $2}') * 2 / 3 ))
+          SINIR=""
+          [ "$KAPSAM" = test ] && SINIR="--bounds=$KUTU"
+          time java -Xmx${BELLEK}g -jar planetiler.jar \
+            --osm-path=w/kesit.osm.pbf --download --output=w/harita.pmtiles --force \
+            --languages=tr,en --storage=mmap --nodemap-type=sparsearray $SINIR 2>&1 | tail -40
+          ls -lh w/harita.pmtiles
+          rm -rf data/tmp
+
+      - name: İstanbul görüntüsü üret (tileserver-gl)
+        id: goruntu
+        continue-on-error: true
+        run: |
+          mkdir -p r/styles r/sprites r/fonts goruntu
+          cp -r veri/stil/glyphs/* r/fonts/
+          cp veri/stil/sprite* r/sprites/
+          sed -e 's#pmtiles://{HARITA}#pmtiles://{openmaptiles}#' \
+              -e 's#{GLYPH}/{fontstack}/{range}.pbf#{fontstack}/{range}.pbf#' \
+              -e 's#"{SPRITE}"#"sprite"#' veri/stil/stil.json > r/styles/stil.json
+          ln w/harita.pmtiles r/harita.pmtiles || cp w/harita.pmtiles r/harita.pmtiles
+          cat > r/config.json <<'E'
+          {"options": {"paths": {"root": "/data", "fonts": "fonts", "sprites": "sprites",
+                                 "styles": "styles", "pmtiles": "/data", "mbtiles": "/data"}},
+           "styles": {"stil": {"style": "stil.json"}},
+           "data": {"openmaptiles": {"pmtiles": "harita.pmtiles"}}}
+          E
+          docker run -d --name ts -p 8080:8080 -v $PWD/r:/data "$TSIMG" --config /data/config.json
+          for i in $(seq 1 60); do curl -sf localhost:8080/health >/dev/null && break; sleep 3; done
+          docker logs ts 2>&1 | tail -15
+          al() { curl -sf -o "goruntu/$1.png" "localhost:8080/styles/stil/static/$2/$3.png" && echo "$1 tamam" || echo "$1 HATA"; }
+          al istanbul-z11 "29.00,41.03,11" 1600x1000
+          al beyoglu-z15 "28.978,41.034,15" 1200x900
+          al kadikoy-z14 "29.03,40.99,14" 1200x900
+          al bogaz-z13 "29.03,41.06,13" 1200x900@2x
+          docker logs ts 2>&1 | grep -iE "error|fail|warn" | tail -15 || true
+          docker rm -f ts
+          ls -lh goruntu
+          test -s goruntu/istanbul-z11.png
+
+      - name: Görüntüleri sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harita-goruntu
+          path: goruntu/*.png
+          if-no-files-found: ignore
+
+      # ---------------- yayın ----------------
+      - name: paket.json ve yayın
+        run: |
+          if [ "$KAPSAM" = test ]; then ETIKET=veri-test; else ETIKET="veri-$(date -u +%F)"; fi
+          python3 scripts/paket_json.py w "$ETIKET" "kapsam=$KAPSAM" "kaynak=$(git rev-parse --short HEAD)"
+          DOSYA="w/rota.tar w/harita.pmtiles w/arama.sqlite w/paket.json"
+          if gh release view "$ETIKET" >/dev/null 2>&1; then
+            gh release upload "$ETIKET" $DOSYA --clobber
+          else
+            if [ "$KAPSAM" = test ]; then
+              BASLIK="Veri paketi (test, sadece İstanbul)"; EK="--prerelease"
+            else
+              BASLIK="Veri paketi $(date -u +%F) (Türkiye)"; EK=""
+            fi
+            gh release create "$ETIKET" $DOSYA --target "$GITHUB_SHA" --title "$BASLIK" $EK \
+              --notes "Otomatik üretilen MotoRota veri paketi ($KAPSAM). Harita verisi © OpenStreetMap katkıcıları (ODbL)."
+          fi
+          echo "ETIKET=$ETIKET" >> "$GITHUB_ENV"
+
+      - name: Rapor
+        if: always()
+        run: |
+          {
+            echo "# Veri paketi raporu ($KAPSAM, ${ETIKET:-yayınlanmadı})"
+            cat w/rapor-surum.md 2>/dev/null
+            cat w/rapor-veri.md 2>/dev/null
+            echo
+            cat w/rapor-rota-tar.md 2>/dev/null || echo "rota.tar raporu yok"
+            echo
+            cat w/rapor-arama-uret.md 2>/dev/null
+            cat w/rapor-arama.md 2>/dev/null || echo "arama raporu yok"
+            echo
+            echo "## Görüntü: ${{ steps.goruntu.outcome }}"
+            echo '## paket.json'
+            echo '```'
+            cat w/paket.json 2>/dev/null || echo "paket.json yok"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Raporları sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapor-paket
+          path: |
+            w/*.md
+            w/*.json
