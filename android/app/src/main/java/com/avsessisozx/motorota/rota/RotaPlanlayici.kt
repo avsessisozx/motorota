@@ -76,7 +76,11 @@ class RotaPlanlayici(
     @Volatile var sonGecis: String = ""
         private set
 
+    /** Sadece testler için: Boğaz denemesinin sonucunu (ek nokta sayısına göre) taklit eder. */
+    @Volatile var bogazTestKancasi: ((Int) -> Double?)? = null
+
     fun bogazDene(ekNoktalar: List<com.avsessisozx.motorota.core.YasakNokta>): Double? {
+        bogazTestKancasi?.let { return it(ekNoktalar.size) }
         val t0 = System.currentTimeMillis()
         val noktalar = silinenYollar.yasakNoktalar() + ekNoktalar
         val sonuc =

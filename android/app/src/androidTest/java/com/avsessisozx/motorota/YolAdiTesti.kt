@@ -138,7 +138,11 @@ class YolAdiTesti {
         assertEquals(app.silinenYollar.liste.value.map { it.anahtar to it.il }, yeniden.liste.value.map { it.anahtar to it.il })
     }
 
-    /** Boğaz uyarısı: O-1 + O-2 İstanbul birlikte silinince çıkar; O-3 İstanbul için çıkmaz. */
+    /**
+     * Boğaz uyarısı. Gerçek veride O-1 + O-2 silinince geçiş Sirkeci-Harem araba vapuruyla sürüyor
+     * (rota var, 100 km altı) → uyarı çıkmamalı. Uyarı akışı (rota yok) kanca ile taklit edilerek
+     * test edilir: "Hayır" hiçbir şey silmez, "Evet" siler. O-3 için uyarı çıkmaz.
+     */
     @Test
     fun r_bogazUyarisi() {
         assumeTrue("veri-test paketi yok", veri.veriVar)
@@ -149,28 +153,57 @@ class YolAdiTesti {
         assumeTrue("silinebilir_yol verisi yok", sonuc.isNotEmpty())
         val kopruler = numaralar(sonuc, "O-1", "O-2")
         assertTrue("O-1/O-2 İstanbul yok: ${sonuc.map { it.ad + "/" + it.il }}", kopruler.map { it.ad.take(3) }.toSet().size >= 2)
+        try {
+            // 1) Gerçek veri: O-1 + O-2 sonrası Boğaz geçişi ölçülür
+            val yeni = com.avsessisozx.motorota.core.yolNoktalari(db, kopruler.map { it.id })
+            val once = app.planlayici.bogazDene(emptyList())
+            val sonra = app.planlayici.bogazDene(yeni)
+            val gecis = app.planlayici.sonGecis
+            Gunluk.i("Test", "Boğaz: önce ${once?.div(1000)} km, O-1+O-2 sonrası ${sonra?.div(1000)} km, geçiş: $gecis")
+            val gercekUyari = once != null && once <= 100_000 && (sonra == null || sonra > 100_000)
+            kural.etkinlikte { vm.yolOnizle(kopruler, "O-1 + O-2 İstanbul") }
+            assertNotNull(kural.bekleKimlik("tamamen-sil", 20_000))
+            kural.bekleKimlik("tamamen-sil")!!.click()
+            assertTrue(TestYardimci.bekle(120_000) { !vm.durum.value.bogazKontrol })
+            Thread.sleep(500)
+            assertEquals("Uyarı kararı ölçümle tutarsız", gercekUyari, vm.durum.value.bogazUyarisi != null)
+            if (gercekUyari) kural.etkinlikte { vm.bogazCevabi(false) }
+            temizle()
 
-        // O-1 + O-2: uyarı çıkmalı, "Hayır" ile hiçbir şey silinmemeli
-        kural.etkinlikte { vm.yolOnizle(kopruler, "O-1 + O-2 İstanbul") }
-        assertNotNull(kural.bekleKimlik("tamamen-sil", 20_000))
-        val t0 = System.currentTimeMillis()
-        kural.bekleKimlik("tamamen-sil")!!.click()
-        assertNotNull("Boğaz uyarısı çıkmadı",
-            kural.cihaz.wait(Until.findObject(By.textContains("Boğaz'da motorla geçiş kalmıyor")), 120_000))
-        Gunluk.i("Test", "Boğaz uyarısı ${System.currentTimeMillis() - t0} ms'de çıktı")
-        Thread.sleep(800)
-        TestYardimci.ekranGoruntusu("r-bogaz-uyarisi")
-        kural.bekleMetin("Hayır")!!.click()
-        assertTrue(TestYardimci.bekle(5_000) { vm.durum.value.bogazUyarisi == null })
-        assertTrue("Hayır'a rağmen silindi", app.silinenYollar.liste.value.isEmpty())
+            // 2) Uyarı akışı: silme sonrası rota yok (kanca)
+            app.planlayici.bogazTestKancasi = { ek -> if (ek == 0) 15_000.0 else null }
+            kural.etkinlikte { vm.yolOnizle(kopruler, "O-1 + O-2 İstanbul") }
+            assertNotNull(kural.bekleKimlik("tamamen-sil", 20_000))
+            kural.bekleKimlik("tamamen-sil")!!.click()
+            assertNotNull("Boğaz uyarısı çıkmadı",
+                kural.cihaz.wait(Until.findObject(By.textContains("Boğaz'da motorla geçiş kalmıyor")), 30_000))
+            Thread.sleep(800)
+            TestYardimci.ekranGoruntusu("r-bogaz-uyarisi")
+            kural.bekleMetin("Hayır")!!.click()
+            assertTrue(TestYardimci.bekle(5_000) { vm.durum.value.bogazUyarisi == null })
+            assertTrue("Hayır'a rağmen silindi", app.silinenYollar.liste.value.isEmpty())
+            kural.etkinlikte { vm.yolOnizle(kopruler, "O-1 + O-2 İstanbul") }
+            assertNotNull(kural.bekleKimlik("tamamen-sil", 20_000))
+            kural.bekleKimlik("tamamen-sil")!!.click()
+            assertNotNull(kural.cihaz.wait(Until.findObject(By.textContains("Boğaz'da motorla geçiş kalmıyor")), 30_000))
+            kural.bekleMetin("Evet, sil")!!.click()
+            assertTrue("Evet ile silinmedi", TestYardimci.bekle(10_000) { app.silinenYollar.liste.value.size >= 2 })
+            temizle()
 
-        // O-3 İstanbul: uyarı çıkmamalı, doğrudan silinmeli
-        val o3 = numaralar(sonuc, "O-3")
-        assertTrue(o3.isNotEmpty())
-        kural.etkinlikte { vm.yolOnizle(o3, "O-3 İstanbul") }
-        assertNotNull(kural.bekleKimlik("tamamen-sil", 20_000))
-        kural.bekleKimlik("tamamen-sil")!!.click()
-        assertTrue("O-3 silinmedi", TestYardimci.bekle(120_000) { app.silinenYollar.liste.value.isNotEmpty() })
-        assertTrue("O-3 için gereksiz Boğaz uyarısı", vm.durum.value.bogazUyarisi == null)
+            // 3) 100 km'den uzun rota da uyarı sayılır; O-3 için (rota kısa kalır) uyarı yok
+            app.planlayici.bogazTestKancasi = { ek -> if (ek == 0) 15_000.0 else 140_000.0 }
+            kural.etkinlikte { vm.yolOnizle(kopruler, "O-1 + O-2 İstanbul") }
+            kural.bekleKimlik("tamamen-sil", 20_000)!!.click()
+            assertNotNull(kural.cihaz.wait(Until.findObject(By.textContains("Boğaz'da motorla geçiş kalmıyor")), 30_000))
+            kural.bekleMetin("Hayır")!!.click()
+            app.planlayici.bogazTestKancasi = null
+            val o3 = numaralar(sonuc, "O-3")
+            kural.etkinlikte { vm.yolOnizle(o3, "O-3 İstanbul") }
+            kural.bekleKimlik("tamamen-sil", 20_000)!!.click()
+            assertTrue("O-3 silinmedi", TestYardimci.bekle(120_000) { app.silinenYollar.liste.value.isNotEmpty() })
+            assertTrue("O-3 için gereksiz Boğaz uyarısı", vm.durum.value.bogazUyarisi == null)
+        } finally {
+            app.planlayici.bogazTestKancasi = null
+        }
     }
 }
