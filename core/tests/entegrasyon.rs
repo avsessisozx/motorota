@@ -192,6 +192,7 @@ fn gercek_valhalla_senaryolari() {
     writeln!(
         rapor,
         "## Yasak bölge (Rust çekirdek, gerçek Valhalla)\n\n\
+         Başlangıç içerideyse (Nişantaşı → Levent) çıkış rotası onaysız verilir.\n\n\
          | Rota | Varış içeride | Yasaksız: içeride m / km | İzinsiz | İzinli: içeride m / km / durak | Uyarı | Ferrostar adım | Çağrı |\n\
          |---|---|---|---|---|---|---|---|"
     )
@@ -199,6 +200,7 @@ fn gercek_valhalla_senaryolari() {
     for (a, v) in senaryolar {
         let (ka, kv) = (n(a), n(v));
         let iceride = bolgede_mi(kv.clone(), b.clone()).is_some();
+        let bas_iceride = bolgede_mi(ka.clone(), b.clone()).is_some();
         // yasaksız referans: bölge listesi boş
         let serbest = rota_planla(
             motor(&url),
@@ -227,13 +229,20 @@ fn gercek_valhalla_senaryolari() {
         ) {
             Ok(p) => {
                 let ic = test_destek::rota_ic_m(&p.osrm_rota_json, &b);
-                if ic > 1.0 || p.yasak_icinde_m > 0 {
+                if bas_iceride {
+                    // Başlangıç içerideyse çıkış için onay gerekmez; ama yasaksızdan uzun kalmamalı ve uyarı olmalı
+                    if p.uyari.is_none() || (s_ic.is_finite() && ic > s_ic + 15.0) {
+                        hatalar.push(format!(
+                            "{a}→{v} başlangıç içeride: uyarı yok ya da çıkış uzun ({ic:.0} m)"
+                        ));
+                    }
+                } else if ic > 1.0 || p.yasak_icinde_m > 0 {
                     hatalar.push(format!("{a}→{v} izinsiz rota bölgeye girdi: {ic:.0} m"));
                 }
                 if let Err(e) = ferrostar_ile(&p) {
                     hatalar.push(format!("{a}→{v} izinsiz ferrostar: {e}"));
                 }
-                format!("0 m, {:.1} km", km(&p))
+                format!("{ic:.0} m, {:.1} km", km(&p))
             }
             Err(PlanHatasi::YasakBolgeGerekli { .. }) => "onay gerekli".to_string(),
             Err(e) => {

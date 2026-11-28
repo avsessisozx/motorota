@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.97.0
         with:
           components: rustfmt, clippy
 
@@ -47,7 +47,7 @@ jobs:
       # Anahtar ve yollar veri-testi.yml ile aynı: main'de önbellek varsa o kullanılır.
       - name: Rota dosyaları önbelleği
         id: onbellek
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             w/tiles
@@ -79,6 +79,18 @@ jobs:
           $V --entrypoint valhalla_build_admins "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
           $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
           rm -f w/*.pbf
+
+      # Test başarısız olsa da önbellek kalsın (actions/cache sadece başarıda kaydeder)
+      - name: Rota dosyalarını önbelleğe kaydet
+        if: steps.onbellek.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            w/tiles
+            w/admins.sqlite
+            w/veri.json
+            w/rapor-veri.md
+          key: ${{ steps.onbellek.outputs.cache-primary-key }}
 
       - name: Valhalla sunucusu
         run: |
@@ -125,7 +137,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.97.0
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
 
@@ -153,7 +165,7 @@ jobs:
           done
           K=$(find cikti/kotlin -name '*.kt' | head -1)
           test -n "$K" || { echo "Kotlin dosyası yok"; exit 1; }
-          echo "$K"
+          echo "$K"; rustc --version
           for f in rotaPlanla bolgedeMi yolTamponu ara surum; do
             grep -q "fun \`$f\`" "$K" || { echo "$f Kotlin'de yok"; exit 1; }
           done

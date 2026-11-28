@@ -1,0 +1,6 @@
+# Sabit sürüm: uniffi-bindgen --library 1.97 ile doğrulandı (1.100'de Kotlin çıktısı boş kaldı).
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]
+profile = "minimal"
