@@ -115,3 +115,48 @@ pub trait RotaMotoru: Send + Sync {
 ## Hata raporu
 Android tarafı her hatayı "Hata raporu" ekranında kopyalanabilir metin olarak tutar:
 sürüm, cihaz, Android sürümü, paket sürümleri, son 200 log satırı, son rota isteği (konumlar yuvarlanmış).
+
+## (0.3.0) Yol adıyla silme
+
+Yöntem CI'da doğrulandı (`scripts/test_yol_adi.py`, run 46170790028): yolun üstüne her 100 m'de bir
+`exclude_locations` noktası, her noktada `search_filter: {min_road_class: S, max_road_class: S}` (S = o
+parçanın Valhalla yol sınıfı), kavşak düğümlerine (başka bir yolla paylaşılan düğüm) 60 m'den yakın noktalar
+atlanır. Sonuç: Kuzey Marmara, E5, TEM'de gerçek sızıntı 0 m; alt/üst geçitler ve yan yollar açık.
+
+### Veri: `arama.sqlite` (ve `istanbul-arama.sqlite`) içine yeni tablolar
+```sql
+CREATE TABLE silinebilir_yol(
+  id INTEGER PRIMARY KEY,
+  anahtar TEXT,      -- katlanmış ve tire/boşluksuz numara (ör. "d100", "o3") ya da numara yoksa katlanmış ad
+  ad TEXT,           -- gösterim: "D-100 (E5)", "O-3 (TEM)", "Kuzey Marmara Otoyolu (O-7)"
+  ref TEXT,          -- OSM'deki yazımlardan biri
+  il TEXT,           -- bu satırın ili (aynı yol her il için ayrı satır)
+  uzunluk_km REAL,
+  cizgi TEXT,        -- gösterim için GeoJSON MultiLineString (5 m sadeleştirilmiş)
+  noktalar TEXT      -- JSON [[lat, lon, "sinif"], ...] yasak noktalar (100 m, kavşak 60 m kuralı)
+);
+CREATE VIRTUAL TABLE silinebilir_yol_fts USING fts5(anahtar, ad, ref, content='silinebilir_yol',
+  content_rowid='id', tokenize="unicode61 remove_diacritics 2");
+```
+Kapsam: `highway` = motorway/trunk/primary/secondary (link'ler hariç) ve `ref` veya `int_ref` ya da `name`
+taşıyan yollar; grup anahtarı numaralı yollarda numara (her numara ayrı satır; bir parça birden çok numara
+taşıyorsa her numaraya eklenir), numarasızlarda ad. Bilinen takma adlar `ad` alanına eklenir:
+D-100 → "E5", O-1/O-2/O-3/O-4 → "TEM" (O-1/O-2 İstanbul çevre yolları), O-7 → "Kuzey Marmara". FTS'ye
+katlanmış metin yazılır (anahtar, ad, ref; takma adlar dahil).
+
+### Rust çekirdek (API eklemesi; mevcut imzalar korunur, sadece rota_planla'ya bir parametre eklenir)
+```rust
+#[derive(uniffi::Record, Clone)] pub struct YasakNokta { pub lat: f64, pub lon: f64, pub sinif: String }
+#[derive(uniffi::Record, Clone)] pub struct SilinebilirYol { pub id: i64, pub ad: String, pub ref_: String,
+    pub il: String, pub uzunluk_km: f64 }
+#[uniffi::export] pub fn silinebilir_yol_ara(db_yolu: String, sorgu: String, sinir: u32) -> Result<Vec<SilinebilirYol>, AramaHatasi>;
+#[uniffi::export] pub fn yol_noktalari(db_yolu: String, idler: Vec<i64>) -> Result<Vec<YasakNokta>, AramaHatasi>;
+#[uniffi::export] pub fn yol_cizgileri(db_yolu: String, idler: Vec<i64>) -> Result<Vec<Vec<Konum>>, AramaHatasi>;
+// rota_planla(motor, baslangic, varis, ayar, bolgeler, yasak_noktalar: Vec<YasakNokta>, iceri_girise_izin)
+```
+`rota_planla` her Valhalla isteğine (iki parçalı rotanın iki parçası ve virajlı adaylar dahil)
+`exclude_locations` olarak bu noktaları ekler. Arama: aynı katlama kuralı, aynı `anahtar` (aynı numara)
+olan satırlar art arda, önce uzun olan.
+
+### Android
+Valhalla yapılandırmasında `service_limits.max_exclude_locations` en az 200000.
