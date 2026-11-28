@@ -49,6 +49,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RAPOR_DOSYASI: ${{ github.workspace }}/rapor-arama.md
+          # veri-test 0.2.0 (katlanmış dizin) yayınlandı; artık katlanmış dizin zorunlu
+          KATLANMIS_GEREKLI: "1"
         run: |
           mkdir -p ../w
           gh api repos/${{ github.repository }}/releases/tags/veri-test \
