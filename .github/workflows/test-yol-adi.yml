@@ -28,8 +28,14 @@ jobs:
         run: |
           mkdir -p w
           gh release download veri-2026-11-28 --repo "$GITHUB_REPOSITORY" -p istanbul-rota.tar -D w
-          curl -4 -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf \
-            || curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+          for u in "-4 https://download.geofabrik.de/europe/turkey-latest.osm.pbf" \
+                   "https://download.geofabrik.de/europe/turkey-latest.osm.pbf" \
+                   "https://download.openstreetmap.fr/extracts/asia/turkey-latest.osm.pbf" \
+                   "https://download.openstreetmap.fr/extracts/europe/turkey-latest.osm.pbf"; do
+            curl -L --fail --retry 4 --retry-delay 20 --retry-all-errors -o w/turkey.osm.pbf $u && break
+            rm -f w/turkey.osm.pbf
+          done
+          test -s w/turkey.osm.pbf
           osmium extract -b 27.95,40.80,29.95,41.60 w/turkey.osm.pbf -o w/istanbul.osm.pbf --overwrite
           rm w/turkey.osm.pbf
           ls -lh w
