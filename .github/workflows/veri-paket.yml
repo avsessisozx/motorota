@@ -103,7 +103,16 @@ jobs:
 
       - name: Türkiye haritasını indir
         run: |
-          curl -L --fail --retry 8 --retry-delay 30 --retry-all-errors -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+          # Geofabrik bazen bazı çalıştırıcılardan erişilemiyor: önce IPv4 ile dene, sonra yedek ayna.
+          for u in "-4 https://download.geofabrik.de/europe/turkey-latest.osm.pbf" \
+                   "https://download.geofabrik.de/europe/turkey-latest.osm.pbf" \
+                   "https://download.openstreetmap.fr/extracts/asia/turkey-latest.osm.pbf" \
+                   "https://download.openstreetmap.fr/extracts/europe/turkey-latest.osm.pbf"; do
+            echo "indiriliyor: $u"
+            curl -L --fail --retry 4 --retry-delay 20 --retry-all-errors -o w/turkey.osm.pbf $u && break
+            rm -f w/turkey.osm.pbf
+          done
+          test -s w/turkey.osm.pbf
           osmium fileinfo w/turkey.osm.pbf | grep -iE "timestamp|bbox|size" | head
           if [ "$KAPSAM" = test ]; then
             echo "$KUTU" > w/sinir.txt
