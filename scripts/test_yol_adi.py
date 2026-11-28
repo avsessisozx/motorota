@@ -20,11 +20,18 @@ from test_rotalar import polyline6  # noqa: E402
 ANA = {"motorway", "trunk", "primary", "secondary"}
 SINIF = {"motorway": "motorway", "trunk": "trunk", "primary": "primary", "secondary": "secondary"}
 
+def _norm(x):
+    return x.replace("-", "").replace(" ", "").upper()
+
+
+def _refler(t):
+    return {_norm(r) for k in ("ref", "int_ref") for r in t.get(k, "").split(";") if r.strip()}
+
+
 HEDEFLER = {
-    "Kuzey Marmara (O-7)": lambda t: "O-7" in t.get("ref", "").replace(" ", "-").split(";")
-    or "kuzey marmara" in t.get("name", "").lower(),
-    "E5 (D-100)": lambda t: "D-100" in t.get("ref", "").replace(" ", "-").split(";"),
-    "TEM (E 80)": lambda t: "E 80" in [x.strip() for x in t.get("int_ref", "").split(";")],
+    "Kuzey Marmara (O-7)": lambda t: "O7" in _refler(t) or "kuzey marmara" in t.get("name", "").lower(),
+    "E5 (D-100)": lambda t: "D100" in _refler(t),
+    "TEM (O-3 + O-4)": lambda t: bool({"O3", "O4"} & _refler(t)),
 }
 
 N = {
@@ -33,7 +40,7 @@ N = {
     "Şirinevler kuzey": (41.0050, 28.8450), "Şirinevler güney": (40.9850, 28.8450),
     "Mahmutbey": (41.0550, 28.8200), "Kağıthane": (41.0800, 28.9700),
     "Kurtköy": (40.9100, 29.3000), "Kadıköy": (40.9903, 29.0290),
-    "Bağcılar": (41.0390, 28.8560), "Yenibosna": (40.9970, 28.8270),
+    "Bağcılar": (41.0390, 28.8560), "Kozyatağı": (40.9750, 29.1000), "Yenibosna": (40.9970, 28.8270),
 }
 
 
@@ -162,7 +169,7 @@ def main():
         "Kuzey Marmara (O-7)": [("Hadımköy", "Göktürk"), ("Kurtköy", "Kadıköy")],
         "E5 (D-100)": [("Avcılar", "Bakırköy"), ("Şirinevler kuzey", "Şirinevler güney"),
                        ("Bağcılar", "Yenibosna")],
-        "TEM (E 80)": [("Mahmutbey", "Kağıthane"), ("Kurtköy", "Kadıköy")],
+        "TEM (O-3 + O-4)": [("Mahmutbey", "Kağıthane"), ("Kurtköy", "Kozyatağı")],
     }
     sorun = 0
     for ad, yollar in t.yollar.items():
