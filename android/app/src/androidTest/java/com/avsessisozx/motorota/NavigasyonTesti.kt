@@ -69,6 +69,11 @@ class NavigasyonTesti {
         TestYardimci.ekranGoruntusu("d-navigasyon-5sn")
         assertTrue("Navigasyon ekranı açılmadı (arama çubuğu hâlâ görünüyor)",
             kural.cihaz.wait(androidx.test.uiautomator.Until.gone(androidx.test.uiautomator.By.res("arama")), 10_000))
+        assertTrue("Navigasyon ekranında km gösterilmiyor",
+            kural.cihaz.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textEndsWith(" km")), 10_000))
+        assertTrue("Navigasyon ekranında mil/feet var",
+            kural.cihaz.findObject(androidx.test.uiautomator.By.textEndsWith(" mi")) == null &&
+                kural.cihaz.findObject(androidx.test.uiautomator.By.textEndsWith(" ft")) == null)
         assertEquals("Rahatsız Etmeyin açılmadı", NotificationManager.INTERRUPTION_FILTER_PRIORITY, nm.currentInterruptionFilter)
         val ilk = vm.navigationUiState.value.progress?.distanceRemaining
         val bitis = System.currentTimeMillis() + 55_000

@@ -92,7 +92,14 @@ class MotoRota : Application() {
             locationProvider = konumSaglayici,
             navigationControllerConfig = config,
             foregroundServiceManager =
-                FerrostarForegroundServiceManager(this, DefaultForegroundNotificationBuilder(this)),
+                FerrostarForegroundServiceManager(
+                    this,
+                    DefaultForegroundNotificationBuilder(
+                        this,
+                        estimatedArrivalFormatter = com.avsessisozx.motorota.ui.Bicimler.varis(),
+                        distanceFormatter = com.avsessisozx.motorota.ui.Bicimler.mesafe(),
+                    ),
+                ),
         ).also { it.spokenInstructionObserver = ses }
     }
 

@@ -108,6 +108,7 @@ fun HaritaEkrani(vm: AnaViewModel, menuAc: () -> Unit, bolgelerAc: () -> Unit) {
             navigationMapState = haritaDurumu,
             viewModel = vm,
             config = VisualNavigationViewConfig.Default(),
+            views = remember { Bicimler.bilesenler() },
             onTapExit = { vm.stopNavigation() },
             onMapClick = { konum, ekran ->
                 if (!navigasyonda &&

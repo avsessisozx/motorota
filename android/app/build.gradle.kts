@@ -101,6 +101,7 @@ dependencies {
     implementation("com.stadiamaps.ferrostar:core:0.59.0")
     implementation("com.stadiamaps.ferrostar:ui-compose:0.59.0")
     implementation("com.stadiamaps.ferrostar:ui-maplibre:0.59.0")
+    implementation("com.stadiamaps.ferrostar:ui-formatters:0.59.0")
     implementation("io.github.rallista:valhalla-mobile:0.6.6")
     implementation("io.github.rallista:valhalla-models:0.6.0")
     implementation("io.github.rallista:valhalla-models-config:0.6.0")
