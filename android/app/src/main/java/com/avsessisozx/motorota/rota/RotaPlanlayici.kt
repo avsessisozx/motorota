@@ -69,6 +69,25 @@ class RotaPlanlayici(
         return PlanSonucu(plan, rota, izin)
     }
 
+    /**
+     * Boğaz geçişi denemesi: Bakırköy → Kadıköy rotası mevcut + [ekNoktalar] yasak noktalarla.
+     * Rota uzunluğu (m) ya da rota yoksa null.
+     */
+    fun bogazDene(ekNoktalar: List<com.avsessisozx.motorota.core.YasakNokta>): Double? {
+        val t0 = System.currentTimeMillis()
+        val noktalar = silinenYollar.yasakNoktalar() + ekNoktalar
+        val sonuc =
+            try {
+                val p = rotaPlanla(motor(), BAKIRKOY, KADIKOY, ayarlar.rota.value, bolgeler.etkinYasakBolgeler(), noktalar, false)
+                org.json.JSONObject(p.osrmRotaJson).optDouble("distance", Double.NaN).takeIf { !it.isNaN() }
+            } catch (e: PlanHatasi) {
+                Gunluk.w(ETIKET, "Boğaz denemesi: rota yok (${e.javaClass.simpleName})")
+                null
+            }
+        Gunluk.i(ETIKET, "Boğaz denemesi: ${sonuc?.let { "%.1f km".format(it / 1000) } ?: "rota yok"}, ${noktalar.size} nokta, ${System.currentTimeMillis() - t0} ms")
+        return sonuc
+    }
+
     val saglayici = CustomRouteProvider { konum, waypoints ->
         val varis = waypoints.lastOrNull()?.coordinate ?: return@CustomRouteProvider emptyList()
         val s =
@@ -82,6 +101,9 @@ class RotaPlanlayici(
 
     companion object {
         private const val ETIKET = "Rota"
+        val BAKIRKOY = Konum(40.98, 28.87)
+        val KADIKOY = Konum(40.99, 29.03)
+        const val BOGAZ_SINIRI_M = 100_000.0
 
         fun yuvarla(k: Konum) = "%.3f,%.3f".format(java.util.Locale.US, k.lat, k.lon)
     }

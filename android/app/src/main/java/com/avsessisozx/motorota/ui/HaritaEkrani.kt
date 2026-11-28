@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.LinearProgressIndicator
 import com.avsessisozx.motorota.veri.VeriYoneticisi
 import androidx.compose.material3.AlertDialog
@@ -280,7 +281,11 @@ private fun AltPanel(vm: AnaViewModel, durum: EkranDurumu, bolgelerAc: () -> Uni
                 }
                 if (o.cizgiler.isEmpty()) Text("Çizgi bulunamadı (veri paketi eski olabilir).", color = MaterialTheme.colorScheme.error)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BuyukButon("Tamamen sil", { vm.yolOnizlemeSil() }, Modifier.weight(2f).testTag("tamamen-sil"), Icons.Filled.Delete)
+                    BuyukButon(
+                        if (durum.bogazKontrol) "Kontrol ediliyor…" else "Tamamen sil",
+                        { vm.yolOnizlemeSil() }, Modifier.weight(2f).testTag("tamamen-sil"), Icons.Filled.Delete,
+                        enabled = !durum.bogazKontrol,
+                    )
                     BuyukButon("Vazgeç", { vm.yolOnizlemeKapat() }, Modifier.weight(1f), Icons.Filled.Close, ButonTuru.CERCEVE)
                 }
             }
@@ -377,6 +382,16 @@ private fun Diyaloglar(vm: AnaViewModel, durum: EkranDurumu) {
             dismissButton = { TextButton(onClick = { vm.yolSilCevabi(false) }) { Text("Hayır") } },
         )
     }
+    durum.bogazUyarisi?.let { o ->
+        AlertDialog(
+            onDismissRequest = { vm.bogazCevabi(false) },
+            icon = { Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Boğaz geçişi") },
+            text = { Text(BOGAZ_UYARISI + "\n\n(${o.baslik})") },
+            confirmButton = { TextButton(onClick = { vm.bogazCevabi(true) }) { Text("Evet, sil") } },
+            dismissButton = { TextButton(onClick = { vm.bogazCevabi(false) }) { Text("Hayır") } },
+        )
+    }
     if (durum.dndIzniGerekli) {
         AlertDialog(
             onDismissRequest = { vm.dndUyarisiKapandi() },
@@ -427,5 +442,8 @@ fun GuncellemeDiyalogu(vm: AnaViewModel) {
         dismissButton = { TextButton(onClick = { vm.guncellemeErtele() }, enabled = ilerleme == null) { Text("Sonra") } },
     )
 }
+
+const val BOGAZ_UYARISI =
+    "Bu silmeyle Boğaz'da motorla geçiş kalmıyor; rotalar çok uzayabilir. Yine de silinsin mi?"
 
 const val YASAK_SORUSU = "Varış yasak bölgede. Yine de girilsin mi?"

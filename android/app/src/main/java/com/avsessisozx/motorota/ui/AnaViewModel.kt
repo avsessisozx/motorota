@@ -60,6 +60,10 @@ data class EkranDurumu(
     val dndIzniGerekli: Boolean = false,
     val yolAdiAraniyor: Boolean = false,
     val yolOnizleme: YolOnizleme? = null,
+    /** Boğaz geçişi kontrol ediliyor (Tamamen sil'e basıldı). */
+    val bogazKontrol: Boolean = false,
+    /** Bu silmeyle Boğaz geçişi kalmıyorsa sorulacak önizleme. */
+    val bogazUyarisi: YolOnizleme? = null,
 )
 
 /** "Yol adıyla sil" önizlemesi: seçilen satırlar (bir il ya da aynı numaranın tüm illeri). */
@@ -365,9 +369,41 @@ class AnaViewModel(private val app: MotoRota) :
 
     fun yolOnizlemeKapat() = _durum.update { it.copy(yolOnizleme = null) }
 
-    /** Önizlenen yolları tamamen siler (rotalara yasak noktalar olarak girer). */
+    /**
+     * "Tamamen sil": önce Boğaz geçişini dener (Bakırköy → Kadıköy, mevcut + yeni yasak noktalar).
+     * Rota yoksa ya da 100 km'yi aşıyorsa kullanıcıya sorar; yoksa doğrudan siler.
+     */
     fun yolOnizlemeSil(bitti: () -> Unit = {}) {
         val o = _durum.value.yolOnizleme ?: return
+        if (_durum.value.bogazKontrol) return
+        _durum.update { it.copy(bogazKontrol = true) }
+        viewModelScope.launch {
+            val sorun =
+                withContext(Dispatchers.Default) {
+                    runCatching {
+                            val db = VeriYoneticisi.dosya(app, "arama.sqlite").absolutePath
+                            val yeni = com.avsessisozx.motorota.core.yolNoktalari(db, o.yollar.map { it.id })
+                            val once = app.planlayici.bogazDene(emptyList())
+                            val sonra = app.planlayici.bogazDene(yeni)
+                            val iyi = { m: Double? -> m != null && m <= com.avsessisozx.motorota.rota.RotaPlanlayici.BOGAZ_SINIRI_M }
+                            // Sadece bu silme geçişi bozuyorsa uyar (zaten bozuksa her seferinde sorma)
+                            iyi(once) && !iyi(sonra)
+                        }
+                        .onFailure { Gunluk.e(ETIKET, "Boğaz denemesi yapılamadı", it) }
+                        .getOrDefault(false)
+                }
+            _durum.update { it.copy(bogazKontrol = false) }
+            if (sorun) _durum.update { it.copy(bogazUyarisi = o) } else yolSilUygula(o, bitti)
+        }
+    }
+
+    fun bogazCevabi(evet: Boolean) {
+        val o = _durum.value.bogazUyarisi ?: return
+        _durum.update { it.copy(bogazUyarisi = null) }
+        if (evet) yolSilUygula(o) else Gunluk.i(ETIKET, "Boğaz uyarısı: silme iptal (${o.baslik})")
+    }
+
+    private fun yolSilUygula(o: YolOnizleme, bitti: () -> Unit = {}) {
         _durum.update { it.copy(yolOnizleme = null) }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {

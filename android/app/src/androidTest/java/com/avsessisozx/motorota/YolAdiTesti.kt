@@ -56,6 +56,12 @@ class YolAdiTesti {
         return en
     }
 
+    private fun numaralar(sonuc: List<SilinebilirYol>, vararg no: String) =
+        sonuc.filter { y ->
+            val r = y.ref.replace(" ", "").uppercase()
+            no.any { n -> r.startsWith(n) || r.startsWith(n.replace("-", "")) || y.ad.startsWith(n) } && y.il.contains("stanbul")
+        }
+
     private fun planla(): Pair<List<Konum>, Long> {
         val t0 = System.currentTimeMillis()
         val s = TestYardimci.app.planlayici.planla(kurtkoy, kozyatagi, izin = false)
@@ -70,9 +76,7 @@ class YolAdiTesti {
         val sonuc = runCatching { silinebilirYolAra(db, "tem", 60u) }.getOrDefault(emptyList())
         Gunluk.i("Test", "tem: ${sonuc.map { "${it.ad}/${it.il}/${"%.0f".format(it.uzunlukKm)}" }}")
         assumeTrue("Veri (silinebilir_yol) veya çekirdek (silinebilirYolAra) henüz hazır değil", sonuc.isNotEmpty())
-        val hedefler: List<SilinebilirYol> =
-            sonuc.filter { y -> (y.ref.replace(" ", "").uppercase().let { it.startsWith("O-3") || it.startsWith("O-4") || it.startsWith("O3") || it.startsWith("O4") } ||
-                y.ad.startsWith("O-3") || y.ad.startsWith("O-4")) && y.il.contains("stanbul") }
+        val hedefler: List<SilinebilirYol> = numaralar(sonuc, "O-3", "O-4")
         assertTrue("O-3/O-4 İstanbul bulunamadı: ${sonuc.map { it.ad + "/" + it.il }}", hedefler.isNotEmpty())
         val temCizgileri = yolCizgileri(db, hedefler.map { it.id })
 
@@ -98,6 +102,9 @@ class YolAdiTesti {
         Thread.sleep(3000)
         TestYardimci.ekranGoruntusu("q-yol-onizleme")
         kural.bekleKimlik("tamamen-sil")!!.click()
+        // Boğaz uyarısı çıkarsa (ör. O-1 seçildiyse) onayla
+        TestYardimci.bekle(60_000) { !app.viewModel.durum.value.bogazKontrol }
+        if (app.viewModel.durum.value.bogazUyarisi != null) kural.etkinlikte { app.viewModel.bogazCevabi(true) }
         assertTrue("Silinen yol listeye eklenmedi", TestYardimci.bekle(10_000) { app.silinenYollar.liste.value.isNotEmpty() })
 
         // O-3 ve O-4 İstanbul'un ikisi de silinmiş olsun
@@ -129,5 +136,41 @@ class YolAdiTesti {
         // Kalıcılık: yeni nesne aynı listeyi okur
         val yeniden = com.avsessisozx.motorota.rota.SilinenYollar(TestYardimci.ctx)
         assertEquals(app.silinenYollar.liste.value.map { it.anahtar to it.il }, yeniden.liste.value.map { it.anahtar to it.il })
+    }
+
+    /** Boğaz uyarısı: O-1 + O-2 İstanbul birlikte silinince çıkar; O-3 İstanbul için çıkmaz. */
+    @Test
+    fun r_bogazUyarisi() {
+        assumeTrue("veri-test paketi yok", veri.veriVar)
+        val app = TestYardimci.app
+        val vm = app.viewModel
+        val db = VeriYoneticisi.dosya(TestYardimci.ctx, "arama.sqlite").absolutePath
+        val sonuc = runCatching { silinebilirYolAra(db, "tem", 60u) }.getOrDefault(emptyList())
+        assumeTrue("silinebilir_yol verisi yok", sonuc.isNotEmpty())
+        val kopruler = numaralar(sonuc, "O-1", "O-2")
+        assertTrue("O-1/O-2 İstanbul yok: ${sonuc.map { it.ad + "/" + it.il }}", kopruler.map { it.ad.take(3) }.toSet().size >= 2)
+
+        // O-1 + O-2: uyarı çıkmalı, "Hayır" ile hiçbir şey silinmemeli
+        kural.etkinlikte { vm.yolOnizle(kopruler, "O-1 + O-2 İstanbul") }
+        assertNotNull(kural.bekleKimlik("tamamen-sil", 20_000))
+        val t0 = System.currentTimeMillis()
+        kural.bekleKimlik("tamamen-sil")!!.click()
+        assertNotNull("Boğaz uyarısı çıkmadı",
+            kural.cihaz.wait(Until.findObject(By.textContains("Boğaz'da motorla geçiş kalmıyor")), 120_000))
+        Gunluk.i("Test", "Boğaz uyarısı ${System.currentTimeMillis() - t0} ms'de çıktı")
+        Thread.sleep(800)
+        TestYardimci.ekranGoruntusu("r-bogaz-uyarisi")
+        kural.bekleMetin("Hayır")!!.click()
+        assertTrue(TestYardimci.bekle(5_000) { vm.durum.value.bogazUyarisi == null })
+        assertTrue("Hayır'a rağmen silindi", app.silinenYollar.liste.value.isEmpty())
+
+        // O-3 İstanbul: uyarı çıkmamalı, doğrudan silinmeli
+        val o3 = numaralar(sonuc, "O-3")
+        assertTrue(o3.isNotEmpty())
+        kural.etkinlikte { vm.yolOnizle(o3, "O-3 İstanbul") }
+        assertNotNull(kural.bekleKimlik("tamamen-sil", 20_000))
+        kural.bekleKimlik("tamamen-sil")!!.click()
+        assertTrue("O-3 silinmedi", TestYardimci.bekle(120_000) { app.silinenYollar.liste.value.isNotEmpty() })
+        assertTrue("O-3 için gereksiz Boğaz uyarısı", vm.durum.value.bogazUyarisi == null)
     }
 }
