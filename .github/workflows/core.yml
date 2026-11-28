@@ -163,6 +163,8 @@ jobs:
             test -s "$f" || { echo "$f yok"; exit 1; }
             ls -l "$f"
           done
+          echo "UNIFFI_META sembolleri: $(nm -D core/target/release/libmotorota_core.so | grep -c UNIFFI_META || true)"
+          ls -laR cikti/kotlin | head -20
           K=$(find cikti/kotlin -name '*.kt' | head -1)
           test -n "$K" || { echo "Kotlin dosyası yok"; exit 1; }
           echo "$K"; rustc --version
