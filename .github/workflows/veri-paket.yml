@@ -103,7 +103,7 @@ jobs:
 
       - name: Türkiye haritasını indir
         run: |
-          curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+          curl -L --fail --retry 8 --retry-delay 30 --retry-all-errors -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
           osmium fileinfo w/turkey.osm.pbf | grep -iE "timestamp|bbox|size" | head
           if [ "$KAPSAM" = test ]; then
             echo "$KUTU" > w/sinir.txt
