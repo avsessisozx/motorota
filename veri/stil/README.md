@@ -1,6 +1,7 @@
-# Harita stili (gündüz)
+# Harita stilleri (gündüz ve gece)
 
-`stil.json`, MapLibre için OpenMapTiles şemasına uygun harita stilidir. `harita.pmtiles` ile birlikte çalışır.
+`stil.json` (gündüz) ve `stil-koyu.json` (gece), MapLibre için OpenMapTiles şemasına uygun harita stilleridir.
+Gece stili: koyu zemin, turuncu vurgulu ana yollar, açık renkli ve koyu haleli etiketler. `harita.pmtiles` ile birlikte çalışır.
 
 ## Kaynak ve lisanslar
 
@@ -30,4 +31,5 @@ Yazı tiplerinin 0-65535 arasındaki tüm aralıkları (256 dosya × 3 yazı tip
 eksik aralık yüzünden harita çizimi hata vermez (CI'da eksik aralık İstanbul z15 görüntüsünü bozmuştu).
 
 Yeniden üretmek için: OSM Bright `style.json` dosyasını indirip
-`python3 scripts/stil_uret.py style.json veri/stil/stil.json`.
+`python3 scripts/stil_uret.py style.json veri/stil/stil.json` ve
+`python3 scripts/stil_uret.py style.json veri/stil/stil-koyu.json --koyu`.

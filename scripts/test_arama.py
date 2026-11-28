@@ -2,7 +2,7 @@
 """arama.sqlite doğrulaması: şema ARAYUZ.md ile aynı mı, örnek sorgular sonuç veriyor mu.
 
 Kullanım: test_arama.py arama.sqlite RAPOR.md
-Sorgu, Rust tarafının yapacağı gibi Türkçe küçük harfe çevrilip her kelime önek olarak aranır.
+Sorgu, Rust tarafının yapacağı gibi katlanıp (ARAYUZ.md) her kelime önek olarak aranır.
 """
 import sqlite3
 import sys
@@ -22,6 +22,11 @@ SORGULAR = [
     ("nişantaşı", None, "Şişli"),
     ("shell", {"benzinlik"}, None),
     ("bağdat caddesi", {"sokak"}, None),
+    # Katlama: Türkçe harfsiz yazım da bulmalı
+    ("nisantasi", None, "Şişli"),
+    ("kadikoy", {"ilce"}, "Kadıköy"),
+    ("istiklal", {"sokak"}, "Beyoğlu"),
+    ("ISTIKLAL", {"sokak"}, "Beyoğlu"),
 ]
 
 
@@ -29,8 +34,16 @@ def tr_kucuk(s):
     return s.replace("İ", "i").replace("I", "ı").lower()
 
 
+KATLAMA = str.maketrans({"ı": "i", "ş": "s", "ç": "c", "ğ": "g", "ö": "o", "ü": "u",
+                         "â": "a", "î": "i", "û": "u"})
+
+
+def katla(s):
+    return tr_kucuk(s).translate(KATLAMA)
+
+
 def fts_sorgu(metin):
-    return " ".join('"' + k.replace('"', "") + '"*' for k in tr_kucuk(metin).split())
+    return " ".join('"' + k.replace('"', "") + '"*' for k in katla(metin).split())
 
 
 def main():
