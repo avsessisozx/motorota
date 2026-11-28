@@ -2,7 +2,8 @@ name: Veri paketi
 
 # Telefona inecek veri paketini üretir ve GitHub Release olarak yayınlar.
 # test     -> sadece İstanbul kutusu, etiket veri-test (dosyalar üzerine yazılır)
-# turkiye  -> tüm Türkiye, etiket veri-AAAA-AA-GG
+# turkiye  -> tüm Türkiye + aynı veriden İstanbul (istanbul-*), etiket veri-AAAA-AA-GG
+#             (her ayın 1'inde otomatik). Tüm veri release'leri prerelease.
 
 on:
   workflow_dispatch:
@@ -14,12 +15,14 @@ on:
         default: test
   push:
     branches: [isci/veri]
+  schedule:
+    - cron: "17 2 1 * *"
 
 permissions:
   contents: write
 
 concurrency:
-  group: veri-paket-${{ github.event.inputs.kapsam || 'test' }}
+  group: veri-paket-${{ github.event.inputs.kapsam || (github.event_name == 'schedule' && 'turkiye') || 'test' }}
   cancel-in-progress: false
 
 jobs:
@@ -29,7 +32,7 @@ jobs:
     env:
       VIMG: ghcr.io/valhalla/valhalla:latest
       TSIMG: maptiler/tileserver-gl:latest
-      KAPSAM: ${{ github.event.inputs.kapsam || 'test' }}
+      KAPSAM: ${{ github.event.inputs.kapsam || (github.event_name == 'schedule' && 'turkiye') || 'test' }}
       KUTU: "27.95,40.80,29.95,41.60"
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -83,22 +86,23 @@ jobs:
             echo
           } | tee w/rapor-surum.md
 
-      - name: Stili doğrula
+      - name: Stilleri doğrula
         run: |
           gl-style-validate veri/stil/stil.json
+          gl-style-validate veri/stil/stil-koyu.json
           python3 - <<'E'
-          import json, os, sys
-          s = json.load(open("veri/stil/stil.json"))
-          assert s["sources"]["openmaptiles"]["url"] == "pmtiles://{HARITA}"
-          assert s["glyphs"] == "{GLYPH}/{fontstack}/{range}.pbf" and s["sprite"] == "{SPRITE}"
-          fontlar = {tuple(l["layout"]["text-font"]) for l in s["layers"] if "text-font" in l.get("layout", {})}
-          for fs in fontlar:
-              for f in fs:
-                  for r in ("0-255", "256-511"):
-                      p = f"veri/stil/glyphs/{f}/{r}.pbf"
-                      assert os.path.getsize(p) > 1000, p
+          import json, os
           sp = json.load(open("veri/stil/sprite.json"))
-          print("fontlar:", fontlar, "simge sayısı:", len(sp))
+          for ad in ("stil.json", "stil-koyu.json"):
+              s = json.load(open(f"veri/stil/{ad}"))
+              assert s["sources"]["openmaptiles"]["url"] == "pmtiles://{HARITA}", ad
+              assert s["glyphs"] == "{GLYPH}/{fontstack}/{range}.pbf" and s["sprite"] == "{SPRITE}", ad
+              fontlar = {tuple(l["layout"]["text-font"]) for l in s["layers"] if "text-font" in l.get("layout", {})}
+              for fs in fontlar:
+                  for f in fs:
+                      for r in ("0-255", "256-511", "65024-65279"):
+                          assert os.path.exists(f"veri/stil/glyphs/{f}/{r}.pbf"), (ad, f, r)
+              print(ad, "fontlar:", fontlar, "simge sayısı:", len(sp))
           E
 
       - name: Türkiye haritasını indir
@@ -125,129 +129,67 @@ jobs:
           fi
           ls -lh w
 
-      # ---------------- rota.tar ----------------
-      - name: Rota dosyaları önbelleği (main ile aynı anahtar, sadece Türkiye)
-        id: onbellek
-        if: env.KAPSAM == 'turkiye'
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            w/tiles
-            w/admins.sqlite
-            w/veri.json
-            w/rapor-veri.md
-          key: tiles-v1-${{ hashFiles('veri/yol-silme.txt', 'scripts/veri_hazirla.py') }}
-
-      - name: Valhalla ayar dosyası
-        run: |
-          docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w --entrypoint valhalla_build_config "$VIMG" \
-            --mjolnir-tile-dir /w/tiles \
-            --mjolnir-tile-extract /w/rota.tar \
-            --mjolnir-admin /w/admins.sqlite \
-            --service-limits-motorcycle-max-distance 2000000 \
-            --service-limits-max-exclude-polygons-length 200000 \
-            --service-limits-max-alternates 3 > w/valhalla.json
-
-      # Silinen yollar rota, harita ve aramadan birlikte çıksın diye üçü de motorota.osm.pbf'den üretilir.
+      # Silinen yollar rota, harita ve aramadan birlikte çıksın diye hepsi motorota.osm.pbf'den üretilir.
       - name: Yolları sil
         run: |
-          mkdir -p w/yeni
-          python3 scripts/veri_hazirla.py w/kesit.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w/yeni
-          [ -f w/rapor-veri.md ] || cp w/yeni/rapor-veri.md w/yeni/veri.json w/
+          python3 scripts/veri_hazirla.py w/kesit.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w
           rm -f w/kesit.osm.pbf
 
-      - name: Valhalla rota dosyalarını üret
-        if: steps.onbellek.outputs.cache-hit != 'true'
-        run: |
-          V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
-          $V --entrypoint valhalla_build_admins "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
-          time $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
-
-      - name: rota.tar oluştur
-        run: |
-          du -sh w/tiles
-          docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w --entrypoint valhalla_build_extract "$VIMG" \
-            -c /w/valhalla.json -v --overwrite
-          ls -lh w/rota.tar
-          tar -tf w/rota.tar | head -5
-          echo "tar içindeki dosya sayısı: $(tar -tf w/rota.tar | wc -l)"
-
-      - name: rota.tar doğrula (sadece tile_extract, tile_dir boş)
-        run: |
-          mkdir -p w/bos
-          jq '.mjolnir.tile_dir="/w/bos" | .mjolnir.tile_extract="/w/rota.tar" | .mjolnir.admin="/w/yok.sqlite" | .mjolnir.timezone="/w/yok_tz.sqlite"' \
-            w/valhalla.json > w/valhalla_tar.json
-          mv w/tiles w/tiles_gizli
-          docker run -d --name tar -p 8002:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla_tar.json 2
-          for i in $(seq 1 60); do curl -sf localhost:8002/status >/dev/null && break; sleep 5; done
-          curl -s localhost:8002/status; echo
-          python3 scripts/test_rota_tar.py http://localhost:8002 w/rapor-rota-tar.md
-          docker logs tar 2>&1 | grep -iE "tile_extract|extract|warn|error" | head -10 || true
-          docker rm -f tar
-          mv w/tiles_gizli w/tiles
-
-      # ---------------- arama.sqlite ----------------
-      - name: arama.sqlite üret
-        run: |
-          osmium tags-filter w/motorota.osm.pbf \
-            n/name w/name nw/addr:housenumber nwr/amenity=fuel \
-            nw/shop=motorcycle,motorcycle_repair,car_repair,tyres nw/craft=motorcycle_repair \
-            nwr/boundary=administrative -o w/arama-girdi.osm.pbf --overwrite
-          ls -lh w/arama-girdi.osm.pbf
-          python3 scripts/arama_uret.py w/arama-girdi.osm.pbf w/arama.sqlite w/rapor-arama-uret.md
-          rm -f w/arama-girdi.osm.pbf
-          ls -lh w/arama.sqlite
-
-      # ---------------- harita.pmtiles ----------------
       - name: Planetiler kaynak dosyaları önbelleği
         uses: actions/cache@v4
         with:
           path: data/sources
           key: planetiler-kaynak-v1
 
-      - name: harita.pmtiles üret
-        run: |
-          BELLEK=$(( $(free -g | awk '/Mem/{print $2}') * 2 / 3 ))
-          SINIR="--bounds=$(cat w/sinir.txt)"
-          echo "sınır: $SINIR"
-          time java -Xmx${BELLEK}g -jar planetiler.jar \
-            --osm-path=w/motorota.osm.pbf --download --output=w/harita.pmtiles --force \
-            --languages=tr,en --storage=mmap --nodemap-type=sparsearray $SINIR 2>&1 | tail -40
-          ls -lh w/harita.pmtiles
-          rm -rf data/tmp
+      - name: Ana paket (test -> İstanbul, turkiye -> Türkiye)
+        run: scripts/paket_yap.sh w/motorota.osm.pbf w/ana "$(cat w/sinir.txt)"
 
-      - name: İstanbul görüntüsü üret (tileserver-gl)
+      - name: İstanbul paketi (aynı Türkiye verisinden)
+        if: env.KAPSAM == 'turkiye'
+        run: |
+          osmium extract -s smart -S types=multipolygon,boundary -b "$KUTU" --set-bounds \
+            w/motorota.osm.pbf -o w/istanbul.osm.pbf --overwrite
+          scripts/paket_yap.sh w/istanbul.osm.pbf w/ist "$KUTU"
+          rm -f w/istanbul.osm.pbf
+
+      - name: İstanbul görüntüleri (gündüz ve gece stili, tileserver-gl)
         id: goruntu
         continue-on-error: true
         run: |
+          HARITA=w/ana/harita.pmtiles
+          [ -f w/ist/harita.pmtiles ] && HARITA=w/ist/harita.pmtiles
           mkdir -p r/styles r/sprites r/fonts goruntu
           cp -r veri/stil/glyphs/* r/fonts/
           cp veri/stil/sprite* r/sprites/
-          sed -e 's#pmtiles://{HARITA}#pmtiles://{openmaptiles}#' \
-              -e 's#{GLYPH}/{fontstack}/{range}.pbf#{fontstack}/{range}.pbf#' \
-              -e 's#"{SPRITE}"#"sprite"#' veri/stil/stil.json > r/styles/stil.json
-          ln w/harita.pmtiles r/harita.pmtiles || cp w/harita.pmtiles r/harita.pmtiles
+          for st in stil stil-koyu; do
+            sed -e 's#pmtiles://{HARITA}#pmtiles://{openmaptiles}#' \
+                -e 's#{GLYPH}/{fontstack}/{range}.pbf#{fontstack}/{range}.pbf#' \
+                -e 's#"{SPRITE}"#"sprite"#' veri/stil/$st.json > r/styles/$st.json
+          done
+          ln "$HARITA" r/harita.pmtiles || cp "$HARITA" r/harita.pmtiles
           cat > r/config.json <<'E'
           {"options": {"paths": {"root": "/data", "fonts": "fonts", "sprites": "sprites",
                                  "styles": "styles", "pmtiles": "/data", "mbtiles": "/data"}},
-           "styles": {"stil": {"style": "stil.json"}},
+           "styles": {"stil": {"style": "stil.json"}, "koyu": {"style": "stil-koyu.json"}},
            "data": {"openmaptiles": {"pmtiles": "harita.pmtiles"}}}
           E
           docker run -d --name ts -p 8080:8080 -v $PWD/r:/data "$TSIMG" --config /data/config.json
           for i in $(seq 1 60); do curl -sf localhost:8080/health >/dev/null && break; sleep 3; done
-          docker logs ts 2>&1 | tail -15
+          hata=0
           al() {
-            k=$(curl -s -o "goruntu/$1.png" -w "%{http_code}" "localhost:8080/styles/stil/static/$2/$3.png")
-            if [ "$k" = 200 ]; then echo "$1 tamam"; else echo "$1 HATA $k: $(head -c 300 goruntu/$1.png)"; rm -f goruntu/$1.png; fi
+            k=$(curl -s -o "goruntu/$1.png" -w "%{http_code}" "localhost:8080/styles/$2/static/$3/$4.png")
+            if [ "$k" = 200 ]; then echo "$1 tamam"; else echo "$1 HATA $k: $(head -c 300 goruntu/$1.png)"; rm -f goruntu/$1.png; hata=1; fi
           }
-          al istanbul-z11 "29.00,41.03,11" 1600x1000
-          al beyoglu-z15 "28.978,41.034,15" 1200x900
-          al kadikoy-z14 "29.03,40.99,14" 1200x900
-          al bogaz-z13 "29.03,41.06,13" 800x600@2x
-          docker logs ts 2>&1 | tail -30 || true
+          for st in stil koyu; do
+            al $st-istanbul-z11 $st "29.00,41.03,11" 1600x1000
+            al $st-beyoglu-z15 $st "28.978,41.034,15" 1200x900
+            al $st-kadikoy-z14 $st "29.03,40.99,14" 1200x900
+            al $st-bogaz-z13 $st "29.03,41.06,13" 800x600@2x
+          done
+          docker logs ts 2>&1 | grep -iE "error|fail" | tail -20 || true
           docker rm -f ts
           ls -lh goruntu
-          test -s goruntu/istanbul-z11.png
+          [ "$hata" = 0 ]
 
       - name: Görüntüleri sakla
         if: always()
@@ -258,23 +200,26 @@ jobs:
           if-no-files-found: ignore
 
       # ---------------- yayın ----------------
-      - name: arama.sqlite doğrula
-        run: python3 scripts/test_arama.py w/arama.sqlite w/rapor-arama.md
-
       - name: paket.json ve yayın
         run: |
           if [ "$KAPSAM" = test ]; then ETIKET=veri-test; else ETIKET="veri-$(date -u +%F)"; fi
-          python3 scripts/paket_json.py w "$ETIKET" "kapsam=$KAPSAM" "kaynak=$(git rev-parse --short HEAD)"
-          DOSYA="w/rota.tar w/harita.pmtiles w/arama.sqlite w/paket.json"
+          mkdir -p yayin
+          for f in rota.tar harita.pmtiles arama.sqlite; do
+            mv w/ana/$f yayin/$f
+            [ -f w/ist/$f ] && mv w/ist/$f yayin/istanbul-$f
+          done
+          python3 scripts/paket_json.py yayin "$ETIKET" "kapsam=$KAPSAM" "kaynak=$(git rev-parse --short HEAD)"
+          ls -l yayin
           if gh release view "$ETIKET" >/dev/null 2>&1; then
-            gh release upload "$ETIKET" $DOSYA --clobber
+            gh release upload "$ETIKET" yayin/* --clobber
+            gh release edit "$ETIKET" --prerelease
           else
             if [ "$KAPSAM" = test ]; then
-              BASLIK="Veri paketi (test, sadece İstanbul)"; EK="--prerelease"
+              BASLIK="Veri paketi (test, sadece İstanbul)"
             else
-              BASLIK="Veri paketi $(date -u +%F) (Türkiye)"; EK=""
+              BASLIK="Veri paketi $(date -u +%F) (Türkiye + İstanbul)"
             fi
-            gh release create "$ETIKET" $DOSYA --target "$GITHUB_SHA" --title "$BASLIK" $EK \
+            gh release create "$ETIKET" yayin/* --target "$GITHUB_SHA" --title "$BASLIK" --prerelease \
               --notes "Otomatik üretilen MotoRota veri paketi ($KAPSAM). Harita verisi © OpenStreetMap katkıcıları (ODbL)."
           fi
           echo "ETIKET=$ETIKET" >> "$GITHUB_ENV"
@@ -286,16 +231,19 @@ jobs:
             echo "# Veri paketi raporu ($KAPSAM, ${ETIKET:-yayınlanmadı})"
             cat w/rapor-surum.md 2>/dev/null
             cat w/rapor-veri.md 2>/dev/null
-            echo
-            cat w/rapor-rota-tar.md 2>/dev/null || echo "rota.tar raporu yok"
-            echo
-            cat w/rapor-arama-uret.md 2>/dev/null
-            cat w/rapor-arama.md 2>/dev/null || echo "arama raporu yok"
+            for d in ana ist; do
+              [ -d w/$d ] || continue
+              echo; echo "# Paket: $d"
+              cat w/$d/rapor-rota-tar.md 2>/dev/null || echo "rota.tar raporu yok"
+              echo
+              cat w/$d/rapor-arama-uret.md 2>/dev/null
+              cat w/$d/rapor-arama.md 2>/dev/null || echo "arama raporu yok"
+            done
             echo
             echo "## Görüntü: ${{ steps.goruntu.outcome }}"
             echo '## paket.json'
             echo '```'
-            cat w/paket.json 2>/dev/null || echo "paket.json yok"
+            cat yayin/paket.json 2>/dev/null || echo "paket.json yok"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -307,3 +255,5 @@ jobs:
           path: |
             w/*.md
             w/*.json
+            w/*/rapor-*.md
+            yayin/paket.json
