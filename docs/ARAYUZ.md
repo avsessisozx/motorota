@@ -26,8 +26,14 @@ Her etikette aynı dosya adları:
 | `harita.pmtiles` | Vektör harita (OpenMapTiles şeması). |
 | `arama.sqlite` | Adres/yer arama veritabanı (şema aşağıda). |
 | `paket.json` | `{"surum": "...", "tarih": "...", "dosyalar": {"rota.tar": {"boyut": n, "sha256": "..."}, ...}}` |
+| `istanbul-rota.tar`, `istanbul-harita.pmtiles`, `istanbul-arama.sqlite` | (0.2.0) Aynı veriden İstanbul kutusu (27.95,40.80,29.95,41.60). Her `veri-AAAA-AA-GG` release'inde Türkiye dosyalarının yanında bulunur; `paket.json` hepsini listeler. |
 
-Uygulama içindeki sabit dosyalar (APK `assets/`): harita stili `stil.json`, yazı tipleri (glyph pbf),
+(0.2.0) `veri-AAAA-AA-GG` her ayın 1'inde GitHub'da kendiliğinden üretilir (cron). Veri release'leri
+"prerelease" olarak işaretlenir ki GitHub'ın "latest" sürümü her zaman uygulama sürümü (`v*`) olsun.
+Uygulama veri ararken prerelease'leri de listeler; uygulama güncellemesi ararken sadece `v*` etiketlerine bakar
+ve APK dosyası `MotoRota.apk` adını taşır.
+
+Uygulama içindeki sabit dosyalar (APK `assets/`): harita stili `stil.json` (açık) ve (0.2.0) `stil-koyu.json` (koyu, turuncu vurgulu, aynı yer tutucular), yazı tipleri (glyph pbf),
 simgeler (sprite), varsayılan yasak bölgeler `yasak-bolgeler.geojson` (`veri/` klasöründen kopyalanır).
 
 ### arama.sqlite şeması
@@ -39,6 +45,12 @@ CREATE VIRTUAL TABLE yer_fts USING fts5(ad, il, ilce, mahalle, content='yer', co
 ```
 `tur`: `il`, `ilce`, `mahalle`, `sokak`, `adres`, `benzinlik`, `tamirci`, `yer`.
 Arama metni ve veritabanı Türkçe küçük harfe çevrilerek eşleşir (İ→i, I→ı).
+
+(0.2.0) **Katlama kuralı (veri ve çekirdek birebir aynı uygular):** önce Türkçe küçük harf (İ→i, I→ı),
+sonra ı→i, ş→s, ç→c, ğ→g, ö→o, ü→u, â→a, î→i, û→u. `yer_fts` dizinine katlanmış metin yazılır, sorgu da
+katlanıp her kelime önek (`"kelime"*`) olarak aranır. Böylece "nisantasi" ve "Nişantaşı" aynı sonucu verir.
+Sıralama: önce FTS eşleşme kalitesi ve `onem` (il/ilçe sokağın önünde), `yakin` verilmişse eşit önemdekiler
+arasında yakın olan önce.
 
 ## Rust çekirdek (crate `motorota_core`, UniFFI ile Kotlin'e açılır)
 
