@@ -100,6 +100,8 @@ class YolculukModu(private val context: Context) {
         if (!prefs.getBoolean("dnd_bizde", false)) return
         try {
             if (rahatsizEtmeyinIzniVar()) {
+                // Önce filtre (Rahatsız Etmeyin kapanır), sonra eski kural seti geri yüklenir.
+                nm.setInterruptionFilter(prefs.getInt("filtre", NotificationManager.INTERRUPTION_FILTER_ALL))
                 nm.notificationPolicy =
                     NotificationManager.Policy(
                         prefs.getInt("kategori", 0),
@@ -107,7 +109,6 @@ class YolculukModu(private val context: Context) {
                         prefs.getInt("mesaj", 0),
                         prefs.getInt("gorsel", 0),
                     )
-                nm.setInterruptionFilter(prefs.getInt("filtre", NotificationManager.INTERRUPTION_FILTER_ALL))
                 Gunluk.i(ETIKET, "Rahatsız Etmeyin eski haline döndü")
             }
         } catch (e: Exception) {

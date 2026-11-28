@@ -74,6 +74,7 @@ class NavigasyonTesti {
         assertTrue("Navigasyon ekranında mil/feet var",
             kural.cihaz.findObject(androidx.test.uiautomator.By.textEndsWith(" mi")) == null &&
                 kural.cihaz.findObject(androidx.test.uiautomator.By.textEndsWith(" ft")) == null)
+        TestYardimci.bekle(8_000) { nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY }
         assertEquals("Rahatsız Etmeyin açılmadı", NotificationManager.INTERRUPTION_FILTER_PRIORITY, nm.currentInterruptionFilter)
         val ilk = vm.navigationUiState.value.progress?.distanceRemaining
         val bitis = System.currentTimeMillis() + 55_000
@@ -93,6 +94,8 @@ class NavigasyonTesti {
         assertNotNull("TTS başlamadı: ${app.ses.durum.value}", app.ses.dilSonucu)
         kural.etkinlikte { vm.stopNavigation() }
         assertTrue(TestYardimci.bekle(10_000) { !vm.navigationUiState.value.isNavigating() })
+        // Sistem Rahatsız Etmeyin değişikliğini eşzamansız uygular
+        TestYardimci.bekle(8_000) { nm.currentInterruptionFilter == oncekiFiltre }
         assertEquals("Rahatsız Etmeyin eski haline dönmedi", oncekiFiltre, nm.currentInterruptionFilter)
     }
 
