@@ -20,7 +20,7 @@ object HaritaStili {
     fun hazirla(context: Context, koyu: Boolean = false): String {
         val pmtiles = VeriYoneticisi.dosya(context, "harita.pmtiles").absolutePath
         val stilKlasoru = stilleriAc(context)
-        var ham: String
+        val ham: String
         val koyuDosya = stilKlasoru?.let { File(it, "stil-koyu.json") }
         if (koyu && koyuDosya != null && koyuDosya.exists()) {
             ham = koyuDosya.readText()
@@ -32,22 +32,23 @@ object HaritaStili {
             ham = context.assets.open("yedek-stil.json").bufferedReader().use { it.readText() }
             kaynak = "yedek"
         }
-        if (koyu && !kaynak.endsWith("(koyu)")) {
-            // Veri paketinde koyu stil yoksa açık stilden koyulaştırılarak üretilir.
-            ham = runCatching { KoyuStil.uret(ham) }.getOrElse { Gunluk.e(ETIKET, "Koyu stil üretilemedi", it); ham }
-            kaynak += " (koyulaştırılmış)"
-        }
         val kok = "file://" + (stilKlasoru?.absolutePath ?: "")
         // veri/stil/README.md: {GLYPH} = glyphs klasörü, {SPRITE} = uzantısız sprite dosyası.
         val glyph = if (stilKlasoru != null && File(stilKlasoru, "glyphs").isDirectory) "$kok/glyphs" else kok
         val sprite = if (stilKlasoru != null && File(stilKlasoru, "sprite.json").exists()) "$kok/sprite" else kok
-        val sonuc =
+        var sonuc =
             ham.replace("pmtiles://{HARITA}", "pmtiles://file://$pmtiles")
                 .replace("pmtiles://file://{HARITA}", "pmtiles://file://$pmtiles")
                 .replace("file://{HARITA}", "pmtiles://file://$pmtiles")
                 .replace("{HARITA}", "pmtiles://file://$pmtiles")
                 .replace("{GLYPH}", glyph)
                 .replace("{SPRITE}", sprite)
+        if (koyu && !kaynak.endsWith("(koyu)")) {
+            // Veri paketinde koyu stil yoksa açık stilden koyulaştırılır (yer tutucular değiştikten sonra:
+            // org.json "/" karakterini "\\/" yazdığı için önce yapılırsa yer tutucular bulunamaz).
+            sonuc = runCatching { KoyuStil.uret(sonuc) }.getOrElse { Gunluk.e(ETIKET, "Koyu stil üretilemedi", it); sonuc }
+            kaynak += " (koyulaştırılmış)"
+        }
         Gunluk.i(ETIKET, "Stil hazır (kaynak: $kaynak, ${sonuc.length} karakter)")
         return sonuc
     }

@@ -50,6 +50,18 @@ class TemaTesti {
             }
         }
         Thread.sleep(6000)
+        var yol = 0
+        kural.etkinlikte {
+            val p = HaritaKancasi.durum?.cameraState?.projection
+            val m = TestYardimci.ctx.resources.displayMetrics
+            yol = p?.queryRenderedFeatures(
+                androidx.compose.ui.unit.DpRect(
+                    androidx.compose.ui.unit.Dp(0f), androidx.compose.ui.unit.Dp(0f),
+                    androidx.compose.ui.unit.Dp(m.widthPixels / m.density), androidx.compose.ui.unit.Dp(m.heightPixels / m.density),
+                )
+            )?.count { it.properties?.containsKey("class") == true } ?: 0
+        }
+        assertTrue("$ek temada harita yolları çizilmedi ($yol)", yol > 20)
         val b = TestYardimci.ekranGoruntusu("o-harita-$ek")!!
         kural.etkinlikte { it.ekranDegistir?.invoke(Ekran.AYARLAR) }
         kural.bekleMetin("Görünüm")
