@@ -9,6 +9,10 @@ on:
         description: "Yayınlanacak sürüm etiketi (ör. v0.1.0). Boşsa sadece derle ve test et."
         required: false
         default: ""
+      siniflar:
+        description: "Sadece bu test sınıfları (boşluklu liste, ör. YolAdiTesti). Boşsa hepsi."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -103,7 +107,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: bash android/ci/emulator-testi.sh apk mr-veri test-cikti
+          script: SINIFLAR="${{ inputs.siniflar }}" bash android/ci/emulator-testi.sh apk mr-veri test-cikti
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -73,18 +73,35 @@ class RotaPlanlayici(
      * Boğaz geçişi denemesi: Bakırköy → Kadıköy rotası mevcut + [ekNoktalar] yasak noktalarla.
      * Rota uzunluğu (m) ya da rota yoksa null.
      */
+    @Volatile var sonGecis: String = ""
+        private set
+
     fun bogazDene(ekNoktalar: List<com.avsessisozx.motorota.core.YasakNokta>): Double? {
         val t0 = System.currentTimeMillis()
         val noktalar = silinenYollar.yasakNoktalar() + ekNoktalar
         val sonuc =
             try {
                 val p = rotaPlanla(motor(), BAKIRKOY, KADIKOY, ayarlar.rota.value, bolgeler.etkinYasakBolgeler(), noktalar, false)
-                org.json.JSONObject(p.osrmRotaJson).optDouble("distance", Double.NaN).takeIf { !it.isNaN() }
+                val j = org.json.JSONObject(p.osrmRotaJson)
+                // Teşhis: geçiş nereden (feribot / köprü adları)
+                val gecisler = mutableSetOf<String>()
+                val bacaklar = j.optJSONArray("legs")
+                for (i in 0 until (bacaklar?.length() ?: 0)) {
+                    val adimlar = bacaklar!!.getJSONObject(i).optJSONArray("steps") ?: continue
+                    for (k in 0 until adimlar.length()) {
+                        val a = adimlar.getJSONObject(k)
+                        val ad = a.optString("name")
+                        if (a.optString("mode") == "ferry") gecisler += "feribot: $ad"
+                        else if (ad.contains("Köprü", true) || ad.contains("Tünel", true) || ad.contains("TEM") || ad.startsWith("O-")) gecisler += ad
+                    }
+                }
+                sonGecis = gecisler.joinToString(", ")
+                j.optDouble("distance", Double.NaN).takeIf { !it.isNaN() }
             } catch (e: PlanHatasi) {
                 Gunluk.w(ETIKET, "Boğaz denemesi: rota yok (${e.javaClass.simpleName})")
                 null
             }
-        Gunluk.i(ETIKET, "Boğaz denemesi: ${sonuc?.let { "%.1f km".format(it / 1000) } ?: "rota yok"}, ${noktalar.size} nokta, ${System.currentTimeMillis() - t0} ms")
+        Gunluk.i(ETIKET, "Boğaz denemesi: ${sonuc?.let { "%.1f km".format(it / 1000) } ?: "rota yok"}, ${noktalar.size} nokta, ${System.currentTimeMillis() - t0} ms, geçiş: $sonGecis")
         return sonuc
     }
 
