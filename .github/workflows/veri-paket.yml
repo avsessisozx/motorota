@@ -142,14 +142,16 @@ jobs:
           key: planetiler-kaynak-v1
 
       - name: Ana paket (test -> İstanbul, turkiye -> Türkiye)
-        run: scripts/paket_yap.sh w/motorota.osm.pbf w/ana "$(cat w/sinir.txt)"
+        run: |
+          IST=""; [ "$KAPSAM" = test ] && IST=istanbul
+          scripts/paket_yap.sh w/motorota.osm.pbf w/ana "$(cat w/sinir.txt)" $IST
 
       - name: İstanbul paketi (aynı Türkiye verisinden)
         if: env.KAPSAM == 'turkiye'
         run: |
           osmium extract -s smart -S types=multipolygon,boundary -b "$KUTU" --set-bounds \
             w/motorota.osm.pbf -o w/istanbul.osm.pbf --overwrite
-          scripts/paket_yap.sh w/istanbul.osm.pbf w/ist "$KUTU"
+          scripts/paket_yap.sh w/istanbul.osm.pbf w/ist "$KUTU" istanbul
           rm -f w/istanbul.osm.pbf
 
       - name: İstanbul görüntüleri (gündüz ve gece stili, tileserver-gl)
@@ -242,6 +244,9 @@ jobs:
               echo
               cat w/$d/rapor-arama-uret.md 2>/dev/null
               cat w/$d/rapor-arama.md 2>/dev/null || echo "arama raporu yok"
+              echo
+              cat w/$d/rapor-yol-adi-uret.md 2>/dev/null
+              cat w/$d/rapor-yol-tablo.md 2>/dev/null
             done
             echo
             echo "## Görüntü: ${{ steps.goruntu.outcome }}"
