@@ -44,6 +44,23 @@ jobs:
         working-directory: core
         run: cargo test
 
+      - name: Gerçek arama.sqlite testi (veri-test release)
+        working-directory: core
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAPOR_DOSYASI: ${{ github.workspace }}/rapor-arama.md
+        run: |
+          mkdir -p ../w
+          gh api repos/${{ github.repository }}/releases/tags/veri-test \
+            --jq '.assets[]|select(.name=="arama.sqlite" or .name=="paket.json")|"\(.id) \(.name) \(.updated_at)"' > /tmp/varliklar
+          cat /tmp/varliklar
+          while read -r id ad tarih; do
+            gh api -H "Accept: application/octet-stream" "repos/${{ github.repository }}/releases/assets/$id" > "../w/$ad"
+          done < /tmp/varliklar
+          cat ../w/paket.json || true
+          ARAMA_DB=$PWD/../w/arama.sqlite cargo test --release --test arama_gercek -- --nocapture
+          cat "$RAPOR_DOSYASI" >> "$GITHUB_STEP_SUMMARY"
+
       # Anahtar ve yollar veri-testi.yml ile aynı: main'de önbellek varsa o kullanılır.
       - name: Rota dosyaları önbelleği
         id: onbellek
