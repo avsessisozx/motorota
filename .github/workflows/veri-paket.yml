@@ -234,7 +234,7 @@ jobs:
           al istanbul-z11 "29.00,41.03,11" 1600x1000
           al beyoglu-z15 "28.978,41.034,15" 1200x900
           al kadikoy-z14 "29.03,40.99,14" 1200x900
-          al bogaz-z13 "29.03,41.06,13" 1200x900@2x
+          al bogaz-z13 "29.03,41.06,13" 800x600@2x
           docker logs ts 2>&1 | tail -30 || true
           docker rm -f ts
           ls -lh goruntu

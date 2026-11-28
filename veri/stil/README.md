@@ -26,8 +26,8 @@ Haritanın köşesinde şu yazı görünmeli: `© OpenMapTiles © OpenStreetMap 
   ikincil yol açık sarı, sokaklar beyaz/gri kenarlı.
 - Asfaltsız yollar (`surface=unpaved`) kahverengi kesik çizgi (`toprak-yol` katmanı).
 
-Yazı tipi aralıkları: 0-1791 (Latin, Latin Genişletilmiş dahil tüm Türkçe harfler, Yunan,
-Kiril, Ermeni, İbrani, Arap), 7680-7935, 8192-8703. Diğer alfabelerdeki isimler görünmez.
+Yazı tiplerinin 0-65535 arasındaki tüm aralıkları (256 dosya × 3 yazı tipi, ~11 MB) var;
+eksik aralık yüzünden harita çizimi hata vermez (CI'da eksik aralık İstanbul z15 görüntüsünü bozmuştu).
 
 Yeniden üretmek için: OSM Bright `style.json` dosyasını indirip
 `python3 scripts/stil_uret.py style.json veri/stil/stil.json`.
