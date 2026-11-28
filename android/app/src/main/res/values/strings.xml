@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MotoRota</string>
+    <!-- Ferrostar metinlerinin Türkçeleri (kütüphane kaynaklarını ezer) -->
+    <string name="recenter">Ortala</string>
+    <string name="unmute_description">Sesi aç</string>
+    <string name="mute_description">Sesi kapat</string>
+    <string name="zoom_in">Yakınlaştır</string>
+    <string name="zoom_out">Uzaklaştır</string>
+    <string name="arrival">Varış</string>
+    <string name="distance">Mesafe</string>
+    <string name="duration">Süre</string>
+    <string name="end_navigation">Navigasyonu bitir</string>
+    <string name="maneuver_image">Manevra yönü</string>
+    <string name="stop_navigation">Navigasyonu durdur</string>
+    <string name="maneuver_instruction_image">Manevra talimatı</string>
+    <string name="instruction_image">Talimat</string>
+    <string name="preparing">Hazırlanıyor…</string>
+    <string name="arrived_title">Varıldı</string>
+    <string name="arrived_description">Hedefe vardınız.</string>
+    <string name="route_overview">Rotanın tamamı</string>
+    <string name="speed">Hız</string>
+    <string name="limit">Sınır</string>
+    <string name="notification_channel_description">Navigasyon talimatları</string>
+</resources>

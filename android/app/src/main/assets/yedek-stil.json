@@ -1,0 +1,35 @@
+{
+  "version": 8,
+  "name": "MotoRota yedek",
+  "sources": {
+    "openmaptiles": { "type": "vector", "url": "{HARITA}" }
+  },
+  "layers": [
+    { "id": "arka", "type": "background", "paint": { "background-color": "#f2efe9" } },
+    { "id": "yesil", "type": "fill", "source": "openmaptiles", "source-layer": "landcover",
+      "filter": ["in", ["get", "class"], ["literal", ["grass", "wood", "farmland"]]],
+      "paint": { "fill-color": "#d8e8c8", "fill-opacity": 0.7 } },
+    { "id": "park", "type": "fill", "source": "openmaptiles", "source-layer": "park",
+      "paint": { "fill-color": "#c8e6b0", "fill-opacity": 0.6 } },
+    { "id": "su", "type": "fill", "source": "openmaptiles", "source-layer": "water",
+      "paint": { "fill-color": "#a0c8f0" } },
+    { "id": "bina", "type": "fill", "source": "openmaptiles", "source-layer": "building", "minzoom": 14,
+      "paint": { "fill-color": "#d9d0c9", "fill-outline-color": "#c4b9ae" } },
+    { "id": "yol-kucuk", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "filter": ["in", ["get", "class"], ["literal", ["minor", "service", "track", "path"]]],
+      "minzoom": 12,
+      "paint": { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 18, 8] } },
+    { "id": "yol-orta", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "filter": ["in", ["get", "class"], ["literal", ["secondary", "tertiary"]]],
+      "paint": { "line-color": "#fff3b0", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.5, 18, 12] } },
+    { "id": "yol-ana", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "filter": ["in", ["get", "class"], ["literal", ["primary", "trunk"]]],
+      "paint": { "line-color": "#fcd27a", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.7, 18, 14] } },
+    { "id": "yol-otoyol", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "filter": ["==", ["get", "class"], "motorway"],
+      "paint": { "line-color": "#e892a2", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 18, 16] } },
+    { "id": "sinir", "type": "line", "source": "openmaptiles", "source-layer": "boundary",
+      "filter": ["<=", ["get", "admin_level"], 4],
+      "paint": { "line-color": "#9e9cab", "line-dasharray": [3, 2], "line-width": 1 } }
+  ]
+}

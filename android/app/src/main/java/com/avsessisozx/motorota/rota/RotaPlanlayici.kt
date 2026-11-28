@@ -1,0 +1,86 @@
+package com.avsessisozx.motorota.rota
+
+import com.avsessisozx.motorota.Ayarlar
+import com.avsessisozx.motorota.Gunluk
+import com.avsessisozx.motorota.core.Konum
+import com.avsessisozx.motorota.core.PlanHatasi
+import com.avsessisozx.motorota.core.RotaMotoru
+import com.avsessisozx.motorota.core.RotaPlani
+import com.avsessisozx.motorota.core.rotaPlanla
+import com.stadiamaps.ferrostar.core.CustomRouteProvider
+import uniffi.ferrostar.GeographicCoordinate
+import uniffi.ferrostar.Route
+import uniffi.ferrostar.Waypoint
+import uniffi.ferrostar.WaypointKind
+import uniffi.ferrostar.createRouteFromOsrmRoute
+
+data class PlanSonucu(val plan: RotaPlani, val rota: Route, val izinli: Boolean)
+
+/**
+ * Rotayı Rust çekirdeğe (rotaPlanla) hesaplatır ve Ferrostar rotasına çevirir.
+ * Ferrostar'ın yolda yeniden hesaplaması da [saglayici] üzerinden aynı yoldan geçer.
+ */
+class RotaPlanlayici(
+    private val motor: () -> RotaMotoru,
+    private val ayarlar: Ayarlar,
+    private val bolgeler: BolgeDeposu,
+) {
+    /** Sadece kullanıcı bu yolculuk için uyarıyı onayladıysa true. Yolculuk bitince false. */
+    @Volatile var yolculukIzni: Boolean = false
+
+    @Volatile var sonPlanMs: Long = 0
+        private set
+
+    @Throws(PlanHatasi::class)
+    fun planla(baslangic: Konum, varis: Konum, izin: Boolean): PlanSonucu {
+        val t0 = System.currentTimeMillis()
+        val bolgeListesi = bolgeler.etkinYasakBolgeler()
+        Gunluk.i(
+            ETIKET,
+            "Rota: ${yuvarla(baslangic)} → ${yuvarla(varis)}, izin=$izin, bölge=${bolgeListesi.size}",
+        )
+        val plan =
+            try {
+                rotaPlanla(motor(), baslangic, varis, ayarlar.rota.value, bolgeListesi, izin)
+            } catch (e: PlanHatasi) {
+                Gunluk.w(ETIKET, "Plan hatası: ${e.javaClass.simpleName} ${e.message}")
+                throw e
+            }
+        val noktalar = plan.araNoktalar.ifEmpty { listOf(baslangic, varis) }
+        val waypoints =
+            noktalar.mapIndexed { i, k ->
+                Waypoint(
+                    coordinate = GeographicCoordinate(k.lat, k.lon),
+                    kind = if (i == 0 || i == noktalar.lastIndex) WaypointKind.BREAK else WaypointKind.VIA,
+                    properties = null,
+                )
+            }
+        val rota = createRouteFromOsrmRoute(plan.osrmRotaJson.toByteArray(Charsets.UTF_8), waypoints, 6u)
+        sonPlanMs = System.currentTimeMillis() - t0
+        Gunluk.i(
+            ETIKET,
+            "Rota hazır: %.1f km, yasak içinde %d m, viraj %.0f, %d ms%s".format(
+                rota.distance / 1000, plan.yasakIcindeM.toInt(), plan.virajPuani, sonPlanMs,
+                plan.uyari?.let { ", uyarı: $it" } ?: "",
+            ),
+        )
+        return PlanSonucu(plan, rota, izin)
+    }
+
+    val saglayici = CustomRouteProvider { konum, waypoints ->
+        val varis = waypoints.lastOrNull()?.coordinate ?: return@CustomRouteProvider emptyList()
+        val s =
+            planla(
+                Konum(konum.coordinates.lat, konum.coordinates.lng),
+                Konum(varis.lat, varis.lng),
+                yolculukIzni,
+            )
+        listOf(s.rota)
+    }
+
+    companion object {
+        private const val ETIKET = "Rota"
+
+        fun yuvarla(k: Konum) = "%.3f,%.3f".format(java.util.Locale.US, k.lat, k.lon)
+    }
+}
