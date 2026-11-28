@@ -18,22 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Çekirdek ve stil kaynağını seç
+      - name: Kaynak bilgisi
         run: |
-          # Çekirdek işçisinin dalı varsa core/ oradan alınır (bu dalda core/ değiştirilmez).
-          if git fetch -q --depth=1 origin isci/core 2>/dev/null; then
-            git checkout FETCH_HEAD -- core
-            echo "core/: isci/core $(git rev-parse --short FETCH_HEAD)" | tee -a $GITHUB_STEP_SUMMARY
-          else
-            echo "core/: main" | tee -a $GITHUB_STEP_SUMMARY
-          fi
-          # Veri işçisinin dalı varsa stil ve varsayılan yasak bölgeler oradan alınır.
-          if git fetch -q --depth=1 origin isci/veri 2>/dev/null; then
-            git checkout FETCH_HEAD -- veri/stil 2>/dev/null && echo "veri/stil: isci/veri" | tee -a $GITHUB_STEP_SUMMARY
-            git checkout FETCH_HEAD -- veri/yasak-bolgeler.geojson 2>/dev/null || true
-          fi
-          [ -d veri/stil ] || echo "veri/stil: yok (uygulamanın yedek stili)" | tee -a $GITHUB_STEP_SUMMARY
-          git reset -q
+          # core/ ve veri/ main'den birleştirilmiş hâliyle kullanılır.
+          echo "Derlenen: $(git rev-parse --short HEAD)" | tee -a $GITHUB_STEP_SUMMARY
+          [ -d veri/stil ] && echo "veri/stil: var" | tee -a $GITHUB_STEP_SUMMARY || echo "veri/stil: yok (yedek stil)" | tee -a $GITHUB_STEP_SUMMARY
 
       - uses: actions/setup-java@v4
         with:
@@ -58,9 +47,6 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
 
       - name: Rust çekirdeğini derle (UniFFI)
-        env:
-          # strip=true UniFFI meta verisini siler; bağlantı üretimi için kapatılır.
-          CARGO_PROFILE_RELEASE_STRIP: "false"
         run: |
           bash core/derle-android.sh "$PWD/android/app/build/uretilen/jniLibs" "$PWD/android/app/build/uretilen/kotlin"
           find android/app/build/uretilen -type f | head -20

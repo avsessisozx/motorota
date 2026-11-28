@@ -261,27 +261,41 @@ class AnaViewModel(private val app: MotoRota) :
                 Gunluk.e(ETIKET, "queryRenderedFeatures hatası", e)
                 emptyList()
             }
-        val yol =
-            ozellikler.firstOrNull { f ->
-                val p = f.properties
-                (f.geometry is LineString || f.geometry is MultiLineString) && p != null && p.containsKey("class") &&
-                    !p.containsKey("admin_level")
-            }
-        if (yol == null) {
-            mesaj("Dokunulan yerde yol bulunamadı. Biraz yakınlaştırıp yolun üstüne dokunun.")
-            return
-        }
-        val cizgiler =
-            when (val g = yol.geometry) {
+        // OpenMapTiles aynı özellikli yolları karo içinde tek MultiLineString'de birleştirir;
+        // bu yüzden sadece dokunulan noktaya en yakın parça alınır.
+        val dokunus = projeksiyon.positionFromScreenLocation(ekran)
+        fun parcalar(f: org.maplibre.spatialk.geojson.Feature<*, kotlinx.serialization.json.JsonObject?>) =
+            when (val g = f.geometry) {
                 is LineString -> listOf(g.coordinates)
                 is MultiLineString -> g.coordinates
                 else -> emptyList()
             }.map { c -> c.map { Konum(it.latitude, it.longitude) } }.filter { it.size >= 2 }
-        val p = yol.properties
-        val ad =
+        val hedefK = Konum(dokunus.latitude, dokunus.longitude)
+        val yollar =
+            ozellikler.filter { f ->
+                val p = f.properties
+                (f.geometry is LineString || f.geometry is MultiLineString) && p != null && p.containsKey("class") &&
+                    !p.containsKey("admin_level")
+            }
+        val enYakin =
+            yollar.flatMap { f -> parcalar(f).map { f to it } }.minByOrNull { (_, c) -> cizgiyeUzaklik(hedefK, c) }
+        if (enYakin == null) {
+            mesaj("Dokunulan yerde yol bulunamadı. Biraz yakınlaştırıp yolun üstüne dokunun.")
+            return
+        }
+        val cizgiler = listOf(enYakin.second)
+        // Ad: transportation_name katmanındaki en yakın adlı çizgi (yoksa yolun kendi adı/ref).
+        fun adi(p: kotlinx.serialization.json.JsonObject?) =
             listOf("name:tr", "name", "ref").firstNotNullOfOrNull { k ->
                 p?.get(k)?.toString()?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
-            } ?: "Adsız yol"
+            }
+        val ad =
+            adi(enYakin.first.properties)
+                ?: ozellikler
+                    .filter { adi(it.properties) != null && (it.geometry is LineString || it.geometry is MultiLineString) }
+                    .minByOrNull { f -> parcalar(f).minOfOrNull { cizgiyeUzaklik(hedefK, it) } ?: Double.MAX_VALUE }
+                    ?.let { adi(it.properties) }
+                ?: "Adsız yol"
         _durum.update { it.copy(silinecekYol = SilinecekYol(ad, cizgiler)) }
     }
 
@@ -302,6 +316,23 @@ class AnaViewModel(private val app: MotoRota) :
 
     companion object {
         private const val ETIKET = "AnaVM"
+
+        /** Noktanın çizgiye yaklaşık uzaklığı (metre, yerel düzlem). */
+        fun cizgiyeUzaklik(k: Konum, c: List<Konum>): Double {
+            val kx = Math.cos(Math.toRadians(k.lat)) * 111_320.0
+            val ky = 110_540.0
+            var en = Double.MAX_VALUE
+            for (i in 0 until c.size - 1) {
+                val ax = (c[i].lon - k.lon) * kx; val ay = (c[i].lat - k.lat) * ky
+                val bx = (c[i + 1].lon - k.lon) * kx; val by = (c[i + 1].lat - k.lat) * ky
+                val dx = bx - ax; val dy = by - ay
+                val l = dx * dx + dy * dy
+                val t = if (l == 0.0) 0.0 else (-(ax * dx + ay * dy) / l).coerceIn(0.0, 1.0)
+                val px = ax + t * dx; val py = ay + t * dy
+                en = minOf(en, Math.sqrt(px * px + py * py))
+            }
+            return en
+        }
 
         fun planHataMetni(e: PlanHatasi): String =
             when (e) {

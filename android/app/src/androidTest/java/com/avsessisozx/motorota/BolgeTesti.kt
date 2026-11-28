@@ -70,7 +70,8 @@ class BolgeTesti {
         kural.etkinlikte { vm.yolSilCevabi(true) }
         val yollar = app.bolgeler.bolgeler.value.filter { it.tur == BolgeTuru.YOL }
         Gunluk.i("Test", "Silinen yol: $yolAdi, ${yollar.size} tampon, köşe ${yollar.map { it.halka.size }}")
-        assertTrue("Yol tamponu eklenmedi", yollar.isNotEmpty() && yollar.all { it.halka.size >= 3 })
+        assertEquals("Tek dokunuş tek yol parçası eklemeli", 1, yollar.size)
+        assertTrue("Yol tamponu boş", yollar[0].halka.size >= 3)
         kural.etkinlikte { vm.modSec(HaritaModu.NORMAL) }
 
         // Silinen yol ve çizilen bölgeyle rota hâlâ planlanıyor (Valhalla sınırları)
