@@ -1,0 +1,52 @@
+name: Yol adına göre silme testi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/test_yol_adi.py"
+      - ".github/workflows/test-yol-adi.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VIMG: ghcr.io/valhalla/valhalla:latest
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Araçlar
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+          pip install osmium==4.3.2
+          docker pull "$VIMG"
+
+      - name: İstanbul rota paketi ve OSM verisi
+        run: |
+          mkdir -p w
+          gh release download veri-2026-11-28 --repo "$GITHUB_REPOSITORY" -p istanbul-rota.tar -D w
+          curl -4 -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf \
+            || curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+          osmium extract -b 27.95,40.80,29.95,41.60 w/turkey.osm.pbf -o w/istanbul.osm.pbf --overwrite
+          rm w/turkey.osm.pbf
+          ls -lh w
+
+      - name: Valhalla (sadece tile_extract)
+        run: |
+          mkdir -p w/bos
+          docker run --rm -v $PWD/w:/w --entrypoint valhalla_build_config "$VIMG" \
+            --mjolnir-tile-dir /w/bos --mjolnir-tile-extract /w/istanbul-rota.tar \
+            --service-limits-max-exclude-locations 200000 \
+            --service-limits-motorcycle-max-distance 2000000 > w/valhalla.json
+          docker run -d --name v -p 8002:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla.json 2
+          for i in $(seq 1 60); do curl -sf localhost:8002/status >/dev/null && echo hazır && break; sleep 3; done
+
+      - name: Test
+        run: python3 scripts/test_yol_adi.py w/istanbul.osm.pbf w | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Valhalla günlüğü
+        if: always()
+        run: docker logs v 2>&1 | grep -iE "warn|error" | tail -20 || true
