@@ -1,0 +1,6 @@
+# Sabit sürüm: yerel ve CI aynı derleyiciyle çalışsın (1.97 ile doğrulandı).
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]
+profile = "minimal"
