@@ -3,8 +3,12 @@ name: Android
 on:
   push:
     branches: [isci/android]
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      surum:
+        description: "Yayınlanacak sürüm etiketi (ör. v0.1.0). Boşsa sadece derle ve test et."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -111,10 +115,10 @@ jobs:
       - name: Test sonucu
         run: python3 android/ci/sonuc-ozeti.py test-cikti/test-sonuc.txt
 
-      - name: Sürümü yayınla (sadece v* etiketinde, testler geçtiyse)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Sürümü yayınla (sadece sürüm girildiyse ve testler geçtiyse)
+        if: github.event_name == 'workflow_dispatch' && inputs.surum != ''
         run: |
-          ETIKET="${GITHUB_REF_NAME}"
+          ETIKET="${{ inputs.surum }}"
           NOT="docs/surum-notlari/${ETIKET}.md"
           gh release create "$ETIKET" apk/MotoRota.apk --repo "$GITHUB_REPOSITORY" \
-            --title "MotoRota ${ETIKET#v}" --notes-file "$NOT"
+            --target "$GITHUB_SHA" --title "MotoRota ${ETIKET#v}" --notes-file "$NOT"
