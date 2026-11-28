@@ -44,6 +44,46 @@ pub fn fts_ifadesi(sorgu: &str) -> Option<String> {
     }
 }
 
+/// Katlanmış, harf/rakam dışı karakterleri atılmış biçim ("D-100" → "d100").
+fn bitisik(s: &str) -> String {
+    katla(s).chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+fn kelime_listesi(s: &str) -> Vec<String> {
+    katla(s)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Eşleşme kademesi (küçük olan önce):
+/// 0 = sorgu numaraya/anahtara, ref'e, parantezli takma ada ya da adın kendisine birebir eşit;
+/// 1 = sorgu kelimeleri tam kelime olarak eşleşiyor (ör. "kuzey marmara" → "Kuzey Marmara Otoyolu");
+/// 2 = sadece önek eşleşmesi (ör. "tem" → "Temmuz").
+fn kademe(sorgu: &str, anahtar: &str, y: &SilinebilirYol) -> u8 {
+    let q = bitisik(sorgu);
+    let (govde, takmalar) = match y.ad.find('(') {
+        Some(i) => (&y.ad[..i], &y.ad[i..]),
+        None => (y.ad.as_str(), ""),
+    };
+    let takma: Vec<String> = takmalar
+        .split(['(', ')', ',', '/', ';'])
+        .map(bitisik)
+        .filter(|t| !t.is_empty())
+        .collect();
+    if q == bitisik(anahtar) || q == bitisik(&y.ref_) || q == bitisik(govde) || takma.contains(&q) {
+        return 0;
+    }
+    let qk = kelime_listesi(sorgu);
+    let mut kelimeler = kelime_listesi(&y.ad);
+    kelimeler.extend(kelime_listesi(&y.ref_));
+    if !qk.is_empty() && qk.iter().all(|w| kelimeler.contains(w)) {
+        return 1;
+    }
+    2
+}
+
 pub fn silinebilir_yol_ara(
     db_yolu: &str,
     sorgu: &str,
@@ -81,34 +121,26 @@ pub fn silinebilir_yol_ara(
         .map_err(hata)?
         .collect::<Result<_, _>>()
         .map_err(hata)?;
-    // Sorgu anahtarla birebir aynıysa (ör. "o3") o grup en önde
-    let sorgu_anahtar: String = katla(sorgu)
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .collect();
-    // Grupla: anahtar → (en iyi sıra puanı, satırlar)
-    let mut gruplar: HashMap<String, (f64, Vec<SilinebilirYol>)> = HashMap::new();
-    let mut sira: Vec<String> = Vec::new();
+    // Gruplar (aynı anahtar art arda): kademe = en iyi satırın eşleşme kademesi; sonra en uzun satır.
+    let mut gruplar: HashMap<String, (u8, f64, f64, Vec<SilinebilirYol>)> = HashMap::new();
     for (anahtar, bm, y) in satirlar {
-        let puan = if katla(&anahtar) == sorgu_anahtar {
-            bm - 1e6
-        } else {
-            bm
-        };
-        let g = gruplar.entry(anahtar.clone()).or_insert_with(|| {
-            sira.push(anahtar.clone());
-            (puan, Vec::new())
-        });
-        g.0 = g.0.min(puan);
-        g.1.push(y);
+        let kd = kademe(sorgu, &anahtar, &y);
+        let g = gruplar
+            .entry(anahtar)
+            .or_insert((u8::MAX, 0.0, f64::INFINITY, Vec::new()));
+        g.0 = g.0.min(kd);
+        g.1 = g.1.max(y.uzunluk_km);
+        g.2 = g.2.min(bm);
+        g.3.push(y);
     }
-    let mut liste: Vec<(f64, Vec<SilinebilirYol>)> = sira
-        .into_iter()
-        .filter_map(|a| gruplar.remove(&a))
-        .collect();
-    liste.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let mut liste: Vec<(u8, f64, f64, Vec<SilinebilirYol>)> = gruplar.into_values().collect();
+    liste.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then(b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal))
+            .then(a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+    });
     let mut out = Vec::new();
-    for (_, mut satir) in liste {
+    for (_, _, _, mut satir) in liste {
         satir.sort_by(|a, b| {
             b.uzunluk_km
                 .partial_cmp(&a.uzunluk_km)
@@ -206,6 +238,8 @@ pub fn yol_cizgileri(db_yolu: &str, idler: &[i64]) -> Result<Vec<Vec<Konum>>, Ar
 mod testler {
     use super::*;
 
+    const BOS: &str = r#"{"type":"MultiLineString","coordinates":[]}"#;
+
     fn gecici_db() -> String {
         let yol = std::env::temp_dir().join(format!(
             "motorota-yol-{}-{}.sqlite",
@@ -285,6 +319,56 @@ mod testler {
                 r#"{"type":"MultiLineString","coordinates":[]}"#,
                 "[]",
             ),
+            (
+                7,
+                "15 temmuz sehitler caddesi",
+                "15 Temmuz Şehitler Caddesi",
+                "",
+                "İstanbul",
+                4.2,
+                BOS,
+                "[]",
+            ),
+            (
+                8,
+                "20 temmuz caddesi",
+                "20 Temmuz Caddesi",
+                "",
+                "İstanbul",
+                1.6,
+                BOS,
+                "[]",
+            ),
+            (
+                9,
+                "atisalani tem baglanti yolu",
+                "Atışalanı TEM Bağlantı Yolu",
+                "",
+                "İstanbul",
+                1.5,
+                BOS,
+                "[]",
+            ),
+            (
+                10,
+                "kuzey marmara otoyolu ispartakule baglanti yolu",
+                "Kuzey Marmara Otoyolu Ispartakule Bağlantı Yolu",
+                "",
+                "İstanbul",
+                0.45,
+                BOS,
+                "[]",
+            ),
+            (
+                11,
+                "o7",
+                "Kuzey Marmara Otoyolu (O-7)",
+                "O-7",
+                "Kocaeli",
+                114.0,
+                BOS,
+                "[]",
+            ),
         ];
         for s in satirlar {
             db.execute(
@@ -315,14 +399,19 @@ mod testler {
         for q in ["D-100", "d100", "D 100"] {
             assert_eq!(silinebilir_yol_ara(&db, q, 10).unwrap().len(), 2, "{q}");
         }
-        // TEM: O-3 ve O-4; her biri kendi grubunda
+        // TEM: önce takma adı birebir "TEM" olan O-4 (70 km), O-3 (30 km); sonra tam kelime "TEM" geçen
+        // bağlantı yolu; en son önek eşleşmesi "Temmuz" caddeleri
         let r = silinebilir_yol_ara(&db, "tem", 10).unwrap();
-        assert_eq!(r.len(), 2);
-        assert!(r.iter().all(|y| y.ad.contains("TEM")));
+        assert_eq!(
+            r.iter().map(|y| y.id).collect::<Vec<_>>(),
+            vec![4, 3, 9, 7, 8]
+        );
         // "O-3" tam anahtar: O-3 en önde
         assert_eq!(silinebilir_yol_ara(&db, "O-3", 10).unwrap()[0].id, 3);
+        // Kuzey Marmara: O-7 grubu (İstanbul 120, Kocaeli 114) art arda, sonra kısa bağlantı yolu
         let r = silinebilir_yol_ara(&db, "KUZEY MARMARA", 10).unwrap();
-        assert_eq!(r[0].id, 5);
+        assert_eq!(r.iter().map(|y| y.id).collect::<Vec<_>>(), vec![5, 11, 10]);
+        assert_eq!(silinebilir_yol_ara(&db, "o7", 10).unwrap()[0].id, 5);
         assert_eq!(silinebilir_yol_ara(&db, "bagdat", 10).unwrap()[0].id, 6);
         assert_eq!(silinebilir_yol_ara(&db, "e5", 1).unwrap().len(), 1);
         assert!(silinebilir_yol_ara(&db, " - ", 10).unwrap().is_empty());

@@ -100,6 +100,50 @@ fn gercek_arama_veritabani() {
             hatalar.push(format!("{sorgu}: {sure} ms, çok yavaş"));
         }
     }
+    // (0.3.0) Silinebilir yol arama: takma ad/numara birebir eşleşenler önce
+    if silinebilir_yol_ara(db.clone(), "e5".into(), 1).is_ok() {
+        writeln!(
+            rapor,
+            "\n### Silinebilir yol arama\n\n| Sorgu | İlk 5 |\n|---|---|"
+        )
+        .unwrap();
+        for (sorgu, beklenen) in [
+            (
+                "tem",
+                &["O-1 (TEM)", "O-2 (TEM)", "O-3 (TEM)", "O-4 (TEM)"][..],
+            ),
+            ("e5", &["D-100 (E5)"][..]),
+            ("kuzey marmara", &["Kuzey Marmara Otoyolu (O-7)"][..]),
+            ("D-100", &["D-100 (E5)"][..]),
+            ("o7", &["Kuzey Marmara Otoyolu (O-7)"][..]),
+        ] {
+            let r = silinebilir_yol_ara(db.clone(), sorgu.into(), 10).unwrap();
+            let ilk: Vec<String> = r
+                .iter()
+                .take(5)
+                .map(|y| format!("{} {} {:.0} km", y.ad, y.il, y.uzunluk_km))
+                .collect();
+            writeln!(rapor, "| {sorgu} | {} |", ilk.join("; ")).unwrap();
+            if !r.first().is_some_and(|y| beklenen.contains(&y.ad.as_str())) {
+                hatalar.push(format!(
+                    "silinebilir {sorgu}: ilk sonuç {:?}",
+                    r.first().map(|y| &y.ad)
+                ));
+            }
+            // Beklenen satırların hepsi, başka satırlardan önce (art arda) gelmeli
+            let n = r
+                .iter()
+                .take_while(|y| beklenen.contains(&y.ad.as_str()))
+                .count();
+            if r.iter().skip(n).any(|y| beklenen.contains(&y.ad.as_str())) {
+                hatalar.push(format!(
+                    "silinebilir {sorgu}: beklenen satırlar art arda değil"
+                ));
+            }
+        }
+    } else if std::env::var("YOL_GEREKLI").is_ok() {
+        hatalar.push("silinebilir_yol tablosu yok".into());
+    }
     writeln!(rapor, "\nHata sayısı: {}", hatalar.len()).unwrap();
     for h in &hatalar {
         writeln!(rapor, "- {h}").unwrap();
