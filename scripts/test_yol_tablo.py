@@ -88,6 +88,17 @@ def main():
         hata += not ok
         r.append(f"| {ad} | {', '.join(str(a or '?') + ':' + str(b) for a, b in rows)} | {top} | ~{bek} | {'✔' if ok else 'BAŞARISIZ'} |")
 
+    # Gösterilen uzunluk (çift yönlü yollar bir kez): gerçek uzunluklara yakın olmalı.
+    # D-100 İstanbul il sınırları içinde ~110-120 km, O-7 İstanbul (Avrupa + Asya + bağlantılar) ~180-200 km.
+    r += ["", "### Uzunluk (km, İstanbul satırı)", "", "| Yol | km | Beklenen aralık | Sonuç |", "|---|---|---|---|"]
+    for anahtar, alt, ust in (("d100", 90, 150), ("o7", 140, 250)):
+        row = db.execute("SELECT uzunluk_km FROM silinebilir_yol WHERE anahtar=? AND il='İstanbul'",
+                         (anahtar,)).fetchone()
+        km = row[0] if row else None
+        ok = km is not None and alt <= km <= ust
+        hata += not ok
+        r.append(f"| {anahtar} | {km} | {alt}-{ust} | {'✔' if ok else 'BAŞARISIZ'} |")
+
     t = Topla()
     t.apply_file(pbf, locations=True)
     r += ["", "### Rotalar (noktalar tablodan, Valhalla İstanbul rota.tar)", "",
