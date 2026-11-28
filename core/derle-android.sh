@@ -9,7 +9,9 @@ JNI="${1:?jniLibs klasörü}"
 KT="${2:?kotlin klasörü}"
 cd "$KOK"
 cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o "$JNI" build --release
-cargo build --release
-LIB="$KOK/target/release/libmotorota_core.so"
-cargo run --release --features cli --bin uniffi-bindgen -- generate --library "$LIB" --language kotlin --out-dir "$KT" --no-format
+# Bağlantılar sembol tablosundan okunur; release profili strip=true olduğu için debug derleme kullanılır.
+cargo build --lib --features cli
+LIB="$KOK/target/debug/libmotorota_core.so"
+cargo run --features cli --bin uniffi-bindgen -- generate --library "$LIB" --language kotlin --out-dir "$KT" --no-format
+ls "$KT"/com/avsessisozx/motorota/core/*.kt >/dev/null || { echo "Kotlin bağlantıları üretilemedi"; exit 1; }
 echo "Rust çekirdeği hazır: $JNI , $KT"

@@ -1,4 +1,4 @@
-# Sabit sürüm: uniffi-bindgen --library 1.97 ile doğrulandı (1.100'de Kotlin çıktısı boş kaldı).
+# Sabit sürüm: yerel ve CI aynı derleyiciyle çalışsın (1.97 ile doğrulandı).
 [toolchain]
 channel = "1.97.0"
 components = ["rustfmt", "clippy"]
