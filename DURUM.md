@@ -24,11 +24,24 @@
 - Doğrulandı: "ana yollar + sadece başlangıç/varış sokakları" ÇALIŞMIYOR (unconnected regions). "ana yollar + rota koridoru (±1 parça, 74 parça, 135 MB)" çalışıyor; koridor dışına çıkınca (Kastamonu) rota yok.
 - Doğrulanmadı: ayrı "sadece ana yollar" haritasıyla koridor bulma fikri.
 
+## Ek doğrulamalar (2026-11-28)
+- Yasak bölge (veri/yasak-bolgeler.geojson, Mecidiyeköy-Şişli-Zincirlikuyu, kullanıcının çizdiği daireden ~300 m hassasiyetle): exclude_polygons hiç sızdırmadı.
+- Varış içerideyse: sınır dışı aday giriş noktaları ile iki parçalı rota; Kadıköy→Nişantaşı bölge içi 4635 m → 1380 m. Bazı adaylarda ilk parça "No path" → sıralı deneme kuralı ARAYUZ.md'de.
+- Sınıra yakın/tek yönlü noktalarda (Levent→Okmeydanı) yasaklı rota "No path" verebiliyor → iki parçalı yönteme düşülecek.
+- Virajlı yol: aday rotalar (normal/otoyolsuz/kısa × alternates) + kavşaksız viraj puanı çalışıyor.
+- Valhalla tr-TR yönlendirme dili var. MapLibre Android 11.8+ PMTiles destekliyor (yerel dosya doğrulanmadı).
+- Sürümler: Ferrostar 0.59.0, valhalla-mobile 0.6.6 (Valhalla 3.9.2), valhalla-models 0.6.0, UniFFI 0.31.
+
+## Kullanıcı kararları (2026-11-28)
+- Tüm Türkiye tek paket.
+- Mecidiyeköy bölgesi: yolda asla girilmez; varış içerideyse sadece rota oluştururken uyarı, onaylarsa girer.
+- İlk sürüm eksiksiz: motosiklet ayarları, virajlı mod, kalıcı silme + yasak bölge + uygulamadan anında silme, şerit oku (veri olan yerde), adres arama, Türkçe sesli yönlendirme, Rahatsız Etmeyin, ekran açık, bildirim okuma/gizleme, tüm Türkiye internetsiz, hata raporu.
+- OsmAnd ekstraları (hız sınırı, kamera, GPX, benzinlik, gece teması, favoriler) kullanıcı istemedikçe yok.
+
 ## Açık sorular
-- Paket yapısı kararı: tüm Türkiye (~1.1 GB) mi, ana yol haritası + koridor mu (test gerekli)?
-- Mecidiyeköy / 1. köprü öncesi silinecek yolun tam yeri kullanıcıdan alınacak.
-- Virajlı yol tercihi Valhalla'da yok; use_trails etkisiz. Sonra özel çözüm.
+- Virajlı yol motor seviyesinde değil, aday seçimiyle (bilinen sınır).
 - İlk commit mesajında oturum linki kaldı (force push izni yoktu).
 
 ## Devam noktası
-- Kullanıcıdan paket yapısı kararı bekleniyor. Sonra 2. aşama (ajanlarla kodlama) planı.
+- main'de Rust çekirdek iskeleti (core/) ve sözleşme (docs/ARAYUZ.md) var.
+- 3 işçi: isci/veri, isci/core, isci/android dalları. Yönetici birleştirir.
