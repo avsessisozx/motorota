@@ -106,7 +106,7 @@ jobs:
           curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
           osmium fileinfo w/turkey.osm.pbf | grep -iE "timestamp|bbox|size" | head
           if [ "$KAPSAM" = test ]; then
-            osmium extract -s smart -b "$KUTU" --set-bounds w/turkey.osm.pbf -o w/kesit.osm.pbf --overwrite
+            osmium extract -s smart -S types=multipolygon,boundary -b "$KUTU" --set-bounds w/turkey.osm.pbf -o w/kesit.osm.pbf --overwrite
             rm w/turkey.osm.pbf
           else
             mv w/turkey.osm.pbf w/kesit.osm.pbf
@@ -180,9 +180,6 @@ jobs:
           rm -f w/arama-girdi.osm.pbf
           ls -lh w/arama.sqlite
 
-      - name: arama.sqlite doğrula
-        run: python3 scripts/test_arama.py w/arama.sqlite w/rapor-arama.md
-
       # ---------------- harita.pmtiles ----------------
       - name: Planetiler kaynak dosyaları önbelleği
         uses: actions/cache@v4
@@ -240,6 +237,9 @@ jobs:
           if-no-files-found: ignore
 
       # ---------------- yayın ----------------
+      - name: arama.sqlite doğrula
+        run: python3 scripts/test_arama.py w/arama.sqlite w/rapor-arama.md
+
       - name: paket.json ve yayın
         run: |
           if [ "$KAPSAM" = test ]; then ETIKET=veri-test; else ETIKET="veri-$(date -u +%F)"; fi

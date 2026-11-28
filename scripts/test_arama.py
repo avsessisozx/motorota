@@ -14,7 +14,8 @@ BEKLENEN_SEMA = [
     "                 tokenize=\"unicode61 remove_diacritics 2\")",
 ]
 
-# (sorgu, beklenen tür kümesi ilk 3 sonuçta, beklenen ilçe [ilk 3 sonuçtan birinde])
+# (sorgu, beklenen tür, beklenen ilçe): ilk 10 sonuçtan birinde ikisi birden olmalı.
+# Sıralama (önem + yakınlık) Rust tarafının işi; burada sadece verinin varlığı denetlenir.
 SORGULAR = [
     ("kadıköy", {"ilce"}, "Kadıköy"),
     ("İSTİKLAL", {"sokak"}, "Beyoğlu"),
@@ -55,13 +56,8 @@ def main():
         sonuc = db.execute(
             "SELECT yer.ad, yer.tur, yer.il, yer.ilce, yer.mahalle, yer.onem FROM yer_fts "
             "JOIN yer ON yer.id = yer_fts.rowid WHERE yer_fts MATCH ? "
-            "ORDER BY yer.onem DESC, length(yer.ad) LIMIT 5", (q,)).fetchall()
-        ilk3 = sonuc[:3]
-        tamam = bool(sonuc)
-        if turler and not any(r[1] in turler for r in ilk3):
-            tamam = False
-        if ilce and not any(r[3] == ilce or r[4] == ilce for r in ilk3):
-            tamam = False
+            "ORDER BY yer.onem DESC, length(yer.ad) LIMIT 10", (q,)).fetchall()
+        tamam = any((not turler or r[1] in turler) and (not ilce or r[3] == ilce) for r in sonuc)
         if not tamam:
             hata += 1
         rapor.append(f"### `{sorgu}` → MATCH `{q}` {'✔' if tamam else 'BAŞARISIZ'}")

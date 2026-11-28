@@ -52,6 +52,15 @@ def tr_kucuk(s):
     return (s or "").replace("İ", "i").replace("I", "ı").lower()
 
 
+def kok_ad(s):
+    """Karşılaştırma için: küçük harf, sondaki 'mahallesi/mah./köyü' atılmış."""
+    a = tr_kucuk(s).strip()
+    for ek in (" mahallesi", " mah.", " mh.", " köyü", " beldesi"):
+        if a.endswith(ek):
+            return a[: -len(ek)].strip()
+    return a
+
+
 def ad_al(t):
     return t.get("name:tr") or t.get("name")
 
@@ -81,6 +90,7 @@ class Toplayici(osmium.SimpleHandler):
         self.kayit = []        # (ad, tur, lat, lon, onem, ek)  ek: dict (yedek il/ilce/mahalle, anahtar)
         self.idari = []        # (seviye, ad, geom)
         self.wkb = osmium.geom.WKBFactory()
+        self.konumsuz_ornek = []
         self.sayac = {"nokta": 0, "yol": 0, "alan": 0, "konumsuz": 0, "bozuk_alan": 0}
 
     # --- ortak sınıflandırma ---
@@ -101,7 +111,8 @@ class Toplayici(osmium.SimpleHandler):
                 else ("Lastikçi" if s == "tyres" else "Oto tamircisi")
             self.kayit.append((ad or varsayilan, "tamirci", lat, lon, TAMIR_SHOP.get(s, 45), yedek))
         elif ad and sokak_sinif:
-            self.kayit.append((ad, "sokak", lat, lon, SOKAK_ONEM[hw], yedek))
+            o = SOKAK_ONEM[hw] + (25 if ("wikidata" in t or "wikipedia" in t) else 0)
+            self.kayit.append((ad, "sokak", lat, lon, o, yedek))
         elif ad and t.get("place") in MAHALLE_YERLESIM:
             self.kayit.append((ad, "mahalle", lat, lon, MAHALLE_YERLESIM[t["place"]],
                                {**yedek, "yerlesim": True}))
@@ -141,6 +152,10 @@ class Toplayici(osmium.SimpleHandler):
                 lat, lon = m.lat, m.lon
         except Exception:
             self.sayac["konumsuz"] += 1
+            if "name" in t or "addr:housenumber" in t:
+                self.sayac["konumsuz_adli"] = self.sayac.get("konumsuz_adli", 0) + 1
+                if len(self.konumsuz_ornek) < 5:
+                    self.konumsuz_ornek.append((w.id, dict(list(t.items())[:4])))
             return
         self.sayac["yol"] += 1
         self.isle(t, lat, lon)
@@ -228,7 +243,7 @@ def main():
             r_mah = ad
         satirlar.append([ad, tur, r_il, r_ilce, r_mah, lat, lon, onem, ek])
         if "geom" in ek:
-            idari_anahtar[(tur, tr_kucuk(ad), r_il, None if tur == "il" else r_ilce)] = len(satirlar) - 1
+            idari_anahtar[(tur, kok_ad(ad), r_il, None if tur == "il" else r_ilce)] = len(satirlar) - 1
 
     # Yerleşim noktası (place=*) aynı adlı idari birimin içindeyse: idari kaydın konumunu
     # yerleşim noktasına taşı (sınırın ortası yerine şehir/mahalle merkezi), noktayı ayrıca yazma.
@@ -237,7 +252,7 @@ def main():
         ad, tur, r_il, r_ilce, r_mah, lat, lon, onem, ek = s
         if not ek.get("yerlesim"):
             continue
-        a = tr_kucuk(ad)
+        a = kok_ad(ad)
         if tur == "mahalle":
             denenecek = (("mahalle", a, r_il, r_ilce), ("ilce", a, r_il, r_ilce))
         else:
@@ -299,7 +314,8 @@ def main():
              f"- Toplam kayıt: {len(yaz)}",
              "- Türlere göre: " + ", ".join(f"{k} {v}" for k, v in sorted(say.items())),
              "- İdari sınır sayısı (admin_level): " + ", ".join(f"{k}: {v}" for k, v in sorted(seviye_say.items())),
-             f"- Süre: {time.time()-t0:.0f} sn", f"- Okuma sayaçları: {h.sayac}", ""]
+             f"- Süre: {time.time()-t0:.0f} sn", f"- Okuma sayaçları: {h.sayac}",
+             f"- Konumu eksik adlı yol örnekleri: {h.konumsuz_ornek}", ""]
     print("\n".join(metin))
     if rapor:
         with open(rapor, "w", encoding="utf-8") as f:
