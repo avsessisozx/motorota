@@ -106,9 +106,12 @@ jobs:
           curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
           osmium fileinfo w/turkey.osm.pbf | grep -iE "timestamp|bbox|size" | head
           if [ "$KAPSAM" = test ]; then
+            echo "$KUTU" > w/sinir.txt
             osmium extract -s smart -S types=multipolygon,boundary -b "$KUTU" --set-bounds w/turkey.osm.pbf -o w/kesit.osm.pbf --overwrite
             rm w/turkey.osm.pbf
           else
+            # (x1,y1,x2,y2) -> x1,y1,x2,y2
+            osmium fileinfo -g header.boxes w/turkey.osm.pbf | head -1 | tr -d '() ' > w/sinir.txt
             mv w/turkey.osm.pbf w/kesit.osm.pbf
           fi
           ls -lh w
@@ -136,14 +139,20 @@ jobs:
             --service-limits-max-exclude-polygons-length 200000 \
             --service-limits-max-alternates 3 > w/valhalla.json
 
-      - name: Yolları sil ve Valhalla rota dosyalarını üret
+      # Silinen yollar rota, harita ve aramadan birlikte çıksın diye üçü de motorota.osm.pbf'den üretilir.
+      - name: Yolları sil
+        run: |
+          mkdir -p w/yeni
+          python3 scripts/veri_hazirla.py w/kesit.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w/yeni
+          [ -f w/rapor-veri.md ] || cp w/yeni/rapor-veri.md w/yeni/veri.json w/
+          rm -f w/kesit.osm.pbf
+
+      - name: Valhalla rota dosyalarını üret
         if: steps.onbellek.outputs.cache-hit != 'true'
         run: |
-          python3 scripts/veri_hazirla.py w/kesit.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w
           V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
           $V --entrypoint valhalla_build_admins "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
           time $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
-          rm -f w/motorota.osm.pbf
 
       - name: rota.tar oluştur
         run: |
@@ -171,7 +180,7 @@ jobs:
       # ---------------- arama.sqlite ----------------
       - name: arama.sqlite üret
         run: |
-          osmium tags-filter w/kesit.osm.pbf \
+          osmium tags-filter w/motorota.osm.pbf \
             n/name w/name nw/addr:housenumber nwr/amenity=fuel \
             nw/shop=motorcycle,motorcycle_repair,car_repair,tyres nw/craft=motorcycle_repair \
             nwr/boundary=administrative -o w/arama-girdi.osm.pbf --overwrite
@@ -190,10 +199,10 @@ jobs:
       - name: harita.pmtiles üret
         run: |
           BELLEK=$(( $(free -g | awk '/Mem/{print $2}') * 2 / 3 ))
-          SINIR=""
-          [ "$KAPSAM" = test ] && SINIR="--bounds=$KUTU"
+          SINIR="--bounds=$(cat w/sinir.txt)"
+          echo "sınır: $SINIR"
           time java -Xmx${BELLEK}g -jar planetiler.jar \
-            --osm-path=w/kesit.osm.pbf --download --output=w/harita.pmtiles --force \
+            --osm-path=w/motorota.osm.pbf --download --output=w/harita.pmtiles --force \
             --languages=tr,en --storage=mmap --nodemap-type=sparsearray $SINIR 2>&1 | tail -40
           ls -lh w/harita.pmtiles
           rm -rf data/tmp
@@ -218,12 +227,15 @@ jobs:
           docker run -d --name ts -p 8080:8080 -v $PWD/r:/data "$TSIMG" --config /data/config.json
           for i in $(seq 1 60); do curl -sf localhost:8080/health >/dev/null && break; sleep 3; done
           docker logs ts 2>&1 | tail -15
-          al() { curl -sf -o "goruntu/$1.png" "localhost:8080/styles/stil/static/$2/$3.png" && echo "$1 tamam" || echo "$1 HATA"; }
+          al() {
+            k=$(curl -s -o "goruntu/$1.png" -w "%{http_code}" "localhost:8080/styles/stil/static/$2/$3.png")
+            if [ "$k" = 200 ]; then echo "$1 tamam"; else echo "$1 HATA $k: $(head -c 300 goruntu/$1.png)"; rm -f goruntu/$1.png; fi
+          }
           al istanbul-z11 "29.00,41.03,11" 1600x1000
           al beyoglu-z15 "28.978,41.034,15" 1200x900
           al kadikoy-z14 "29.03,40.99,14" 1200x900
           al bogaz-z13 "29.03,41.06,13" 1200x900@2x
-          docker logs ts 2>&1 | grep -iE "error|fail|warn" | tail -15 || true
+          docker logs ts 2>&1 | tail -30 || true
           docker rm -f ts
           ls -lh goruntu
           test -s goruntu/istanbul-z11.png

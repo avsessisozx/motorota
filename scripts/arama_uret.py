@@ -143,9 +143,10 @@ class Toplayici(osmium.SimpleHandler):
         t = self.etiketler(w)
         try:
             nl = w.nodes
-            if len(nl) >= 3 and nl[0].ref == nl[-1].ref:
-                ys = [nd.location.lat for nd in nl[:-1]]
-                xs = [nd.location.lon for nd in nl[:-1]]
+            n = len(nl)
+            if n >= 3 and nl[0].ref == nl[n - 1].ref:
+                ys = [nl[i].location.lat for i in range(n - 1)]
+                xs = [nl[i].location.lon for i in range(n - 1)]
                 lat, lon = sum(ys) / len(ys), sum(xs) / len(xs)
             else:
                 m = nl[len(nl) // 2].location
@@ -204,6 +205,42 @@ def ata(noktalar, idari, seviye):
     for i, j in zip(girdi_idx[sira], agac_idx[sira]):
         sonuc[i] = sec[j][0]
     return sonuc
+
+
+def kumele(idx, satirlar, esik_m=600.0):
+    """Tek bağlantılı kümeleme (ızgara ile): birbirine esik_m'den yakın noktalar aynı kümede."""
+    hucre = esik_m / 111000.0
+    hucre_lon = hucre / 0.7  # Türkiye enlemlerinde (≤ 45°) boylam hücresi en az esik_m genişlikte
+    ana = {i: i for i in idx}
+
+    def bul(x):
+        while ana[x] != x:
+            ana[x] = ana[ana[x]]
+            x = ana[x]
+        return x
+
+    izgara = {}
+    for i in idx:
+        izgara.setdefault((int(satirlar[i][5] // hucre), int(satirlar[i][6] // hucre_lon)), []).append(i)
+    for (a, b), liste in izgara.items():
+        for i in liste:
+            la, lo = satirlar[i][5], satirlar[i][6]
+            kx = np.cos(np.radians(la))
+            for da in (-1, 0, 1):
+                for db in (-1, 0, 1):
+                    for j in izgara.get((a + da, b + db), ()):
+                        if j <= i:
+                            continue
+                        dy = (satirlar[j][5] - la) * 111000.0
+                        dx = (satirlar[j][6] - lo) * 111000.0 * kx
+                        if dx * dx + dy * dy <= esik_m * esik_m:
+                            ri, rj = bul(i), bul(j)
+                            if ri != rj:
+                                ana[rj] = ri
+    kumeler = {}
+    for i in idx:
+        kumeler.setdefault(bul(i), []).append(i)
+    return list(kumeler.values())
 
 
 def main():
@@ -266,13 +303,29 @@ def main():
                 cikar.add(i)
                 break
 
-    # Sokaklar parça parça: aynı ad + ilçe + mahalle tek kayıt (en önemli parça).
+    # Sokaklar parça parça: aynı ad + ilçe içinde birbirine 600 m'den yakın parçalar (zincirleme)
+    # tek kayıt olur; konum, grubun ortasına en yakın parça; önem en yüksek parçanınki.
+    gruplar = {}
+    for i, s in enumerate(satirlar):
+        if i not in cikar and s[1] == "sokak":
+            gruplar.setdefault((tr_kucuk(s[0]), s[2], s[3]), []).append(i)
+    for idx in gruplar.values():
+        if len(idx) > 1:
+            for kume in kumele(idx, satirlar):
+                if len(kume) == 1:
+                    continue
+                ort_lat = sum(satirlar[i][5] for i in kume) / len(kume)
+                ort_lon = sum(satirlar[i][6] for i in kume) / len(kume)
+                sec = min(kume, key=lambda i: (satirlar[i][5] - ort_lat) ** 2 + (satirlar[i][6] - ort_lon) ** 2)
+                satirlar[sec][7] = max(satirlar[i][7] for i in kume)
+                cikar.update(i for i in kume if i != sec)
+
     tekil = {}
     for i, s in enumerate(satirlar):
         if i in cikar:
             continue
         ad, tur = s[0], s[1]
-        if tur in ("sokak", "adres", "benzinlik", "tamirci", "yer", "mahalle"):
+        if tur in ("adres", "benzinlik", "tamirci", "yer", "mahalle"):
             if tur in ("benzinlik", "tamirci", "yer"):
                 anahtar = (tur, tr_kucuk(ad), round(s[5], 3), round(s[6], 3))
             else:
