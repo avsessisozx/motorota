@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Tek bir bölge için veri paketi üretir ve doğrular (GitHub Actions içinde çalışır).
 #
-# Kullanım: scripts/paket_yap.sh GIRDI.pbf CIKTI_KLASORU SINIR
+# Kullanım: scripts/paket_yap.sh GIRDI.pbf CIKTI_KLASORU SINIR [istanbul]
 #   GIRDI.pbf      yolları silinmiş OSM verisi (veri_hazirla.py çıktısı), w/ altında
 #   CIKTI_KLASORU  w/ altında bir klasör (ör. w/tr); içine rota.tar, harita.pmtiles, arama.sqlite
 #                  ve rapor-*.md yazılır
 #   SINIR          min_lon,min_lat,max_lon,max_lat (planetiler sınırı)
+#   istanbul       verilirse girdi İstanbul kutusudur: silinebilir_yol testi de çalışır
 # Ortam: VIMG (Valhalla docker imajı), planetiler.jar çalışma klasöründe.
 set -euo pipefail
 
-GIRDI="$1"; OUT="$2"; SINIR="$3"
+GIRDI="$1"; OUT="$2"; SINIR="$3"; IST="${4:-}"
 case "$GIRDI" in w/*) ;; *) echo "GIRDI w/ altında olmalı"; exit 2;; esac
 case "$OUT" in w/*) ;; *) echo "CIKTI w/ altında olmalı"; exit 2;; esac
 AD=$(basename "$OUT")
@@ -18,6 +19,23 @@ CG="/w/${GIRDI#w/}"       # konteyner içi girdi yolu
 mkdir -p "$OUT"
 V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
 
+echo "::group::[$AD] arama.sqlite"
+osmium tags-filter "$GIRDI" \
+  n/name w/name nw/addr:housenumber nwr/amenity=fuel \
+  nw/shop=motorcycle,motorcycle_repair,car_repair,tyres nw/craft=motorcycle_repair \
+  nwr/boundary=administrative -o "$OUT/arama-girdi.osm.pbf" --overwrite
+python3 scripts/arama_uret.py "$OUT/arama-girdi.osm.pbf" "$OUT/arama.sqlite" "$OUT/rapor-arama-uret.md"
+rm -f "$OUT/arama-girdi.osm.pbf"
+osmium tags-filter "$GIRDI" w/highway r/boundary=administrative -o "$OUT/yol-girdi.osm.pbf" --overwrite
+python3 scripts/yol_adi_uret.py "$OUT/yol-girdi.osm.pbf" "$OUT/arama.sqlite" "$OUT/rapor-yol-adi-uret.md"
+rm -f "$OUT/yol-girdi.osm.pbf"
+set +e
+python3 scripts/test_arama.py "$OUT/arama.sqlite" "$OUT/rapor-arama.md" > /dev/null
+ARAMA_SONUC=$?
+set -e
+grep -E "###|hata" "$OUT/rapor-arama.md"
+echo "::endgroup::"
+
 echo "::group::[$AD] Valhalla rota dosyaları"
 $V --entrypoint valhalla_build_config "$VIMG" \
   --mjolnir-tile-dir "$C/tiles" \
@@ -25,6 +43,7 @@ $V --entrypoint valhalla_build_config "$VIMG" \
   --mjolnir-admin "$C/admins.sqlite" \
   --service-limits-motorcycle-max-distance 2000000 \
   --service-limits-max-exclude-polygons-length 200000 \
+  --service-limits-max-exclude-locations 200000 \
   --service-limits-max-alternates 3 > "$OUT/valhalla.json"
 $V --entrypoint valhalla_build_admins "$VIMG" -c "$C/valhalla.json" "$CG" 2>&1 | grep -v "NOT NULL constraint" | tail -5
 time $V --entrypoint valhalla_build_tiles "$VIMG" -c "$C/valhalla.json" "$CG" 2>&1 | tail -5
@@ -45,23 +64,14 @@ docker logs "tar-$AD" 2>&1 | grep -i "tile extract successfully" | head -1 || tr
 set +e
 python3 scripts/test_rota_tar.py http://localhost:8002 "$OUT/rapor-rota-tar.md"
 ROTA_SONUC=$?
+YOL_SONUC=0
+if [ -n "$IST" ]; then
+  python3 scripts/test_yol_tablo.py "$GIRDI" "$OUT/arama.sqlite" "$OUT/rapor-yol-tablo.md"
+  YOL_SONUC=$?
+fi
 set -e
 docker rm -f "tar-$AD" >/dev/null
 rm -rf "$OUT/bos" "$OUT/admins.sqlite"
-echo "::endgroup::"
-
-echo "::group::[$AD] arama.sqlite"
-osmium tags-filter "$GIRDI" \
-  n/name w/name nw/addr:housenumber nwr/amenity=fuel \
-  nw/shop=motorcycle,motorcycle_repair,car_repair,tyres nw/craft=motorcycle_repair \
-  nwr/boundary=administrative -o "$OUT/arama-girdi.osm.pbf" --overwrite
-python3 scripts/arama_uret.py "$OUT/arama-girdi.osm.pbf" "$OUT/arama.sqlite" "$OUT/rapor-arama-uret.md"
-rm -f "$OUT/arama-girdi.osm.pbf"
-set +e
-python3 scripts/test_arama.py "$OUT/arama.sqlite" "$OUT/rapor-arama.md" > /dev/null
-ARAMA_SONUC=$?
-set -e
-grep -E "###|hata" "$OUT/rapor-arama.md"
 echo "::endgroup::"
 
 echo "::group::[$AD] harita.pmtiles"
@@ -73,5 +83,5 @@ rm -rf data/tmp
 ls -lh "$OUT/harita.pmtiles"
 echo "::endgroup::"
 
-echo "[$AD] rota testi çıkış: $ROTA_SONUC, arama testi çıkış: $ARAMA_SONUC"
-[ "$ROTA_SONUC" = 0 ] && [ "$ARAMA_SONUC" = 0 ]
+echo "[$AD] rota testi çıkış: $ROTA_SONUC, arama testi çıkış: $ARAMA_SONUC, yol tablosu testi çıkış: $YOL_SONUC"
+[ "$ROTA_SONUC" = 0 ] && [ "$ARAMA_SONUC" = 0 ] && [ "$YOL_SONUC" = 0 ]

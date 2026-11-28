@@ -51,6 +51,7 @@ jobs:
           RAPOR_DOSYASI: ${{ github.workspace }}/rapor-arama.md
           # veri-test 0.2.0 (katlanmış dizin) yayınlandı; artık katlanmış dizin zorunlu
           KATLANMIS_GEREKLI: "1"
+          YOL_GEREKLI: "1"
         run: |
           mkdir -p ../w
           gh api repos/${{ github.repository }}/releases/tags/veri-test \
@@ -120,7 +121,8 @@ jobs:
             --mjolnir-admin /w/admins.sqlite \
             --service-limits-motorcycle-max-distance 2000000 \
             --service-limits-max-exclude-polygons-length 200000 \
-            --service-limits-max-alternates 3 > w/valhalla.json
+            --service-limits-max-alternates 3 \
+            --service-limits-max-exclude-locations 200000 > w/valhalla.json
           docker run -d --name tam -p 8002:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla.json 2
           for i in $(seq 1 60); do curl -sf http://localhost:8002/status >/dev/null && echo "hazır" && exit 0; sleep 5; done
           docker logs tam | tail -20; exit 1
@@ -132,10 +134,20 @@ jobs:
           RAPOR_DOSYASI: ${{ github.workspace }}/w/rapor-core.md
         run: cargo test --test entegrasyon -- --nocapture
 
+      - name: Yol adıyla silme testi (gerçek Valhalla + arama.sqlite)
+        working-directory: core
+        env:
+          VALHALLA_URL: http://localhost:8002
+          ARAMA_DB: ${{ github.workspace }}/w/arama.sqlite
+          RAPOR_DOSYASI: ${{ github.workspace }}/w/rapor-yol.md
+          YOL_GEREKLI: "1"
+        run: cargo test --test yol_silme -- --nocapture
+
       - name: Rapor
         if: always()
         run: |
           cat w/rapor-core.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "rapor yok" >> "$GITHUB_STEP_SUMMARY"
+          cat w/rapor-yol.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           docker logs tam 2>&1 | grep -iE "error" | tail -10 || true
 
       - name: Raporu sakla
@@ -143,7 +155,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rapor-core
-          path: w/rapor-core.md
+          path: |
+            w/rapor-core.md
+            w/rapor-yol.md
           if-no-files-found: ignore
 
   android:
@@ -187,7 +201,7 @@ jobs:
           K=$(find cikti/kotlin -name '*.kt' | head -1)
           test -n "$K" || { echo "Kotlin dosyası yok"; exit 1; }
           echo "$K"; rustc --version
-          for f in rotaPlanla bolgedeMi yolTamponu ara surum; do
+          for f in rotaPlanla bolgedeMi yolTamponu ara surum silinebilirYolAra yolNoktalari yolCizgileri; do
             grep -q "fun \`$f\`" "$K" || { echo "$f Kotlin'de yok"; exit 1; }
           done
           grep -q "package com.avsessisozx.motorota.core" "$K"

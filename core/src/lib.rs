@@ -9,6 +9,7 @@ mod osrm;
 mod plan;
 mod tampon;
 mod viraj;
+mod yol;
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Konum {
@@ -37,6 +38,24 @@ pub struct YasakBolge {
     pub id: String,
     pub ad: String,
     pub halka: Vec<Konum>,
+}
+
+/// (0.3.0) Yol adıyla silinen yolun bir noktası; `sinif` Valhalla yol sınıfı (ör. "motorway").
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct YasakNokta {
+    pub lat: f64,
+    pub lon: f64,
+    pub sinif: String,
+}
+
+/// (0.3.0) Silinebilir yol arama sonucu.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SilinebilirYol {
+    pub id: i64,
+    pub ad: String,
+    pub ref_: String,
+    pub il: String,
+    pub uzunluk_km: f64,
 }
 
 #[derive(uniffi::Record, Clone, Debug)]
@@ -98,10 +117,34 @@ pub fn rota_planla(
     varis: Konum,
     ayar: RotaAyarlari,
     bolgeler: Vec<YasakBolge>,
+    yasak_noktalar: Vec<YasakNokta>,
     iceri_girise_izin: bool,
 ) -> Result<RotaPlani, PlanHatasi> {
-    let mut p = plan::Planlayici::yeni(motor.as_ref(), &ayar, &bolgeler);
+    let mut p =
+        plan::Planlayici::yeni(motor.as_ref(), &ayar, &bolgeler).noktalarla(&yasak_noktalar);
     p.planla(&baslangic, &varis, iceri_girise_izin)
+}
+
+/// (0.3.0) Silinebilir yol arama (katlama kuralı, aynı anahtarlılar art arda, önce uzun olan).
+#[uniffi::export]
+pub fn silinebilir_yol_ara(
+    db_yolu: String,
+    sorgu: String,
+    sinir: u32,
+) -> Result<Vec<SilinebilirYol>, AramaHatasi> {
+    yol::silinebilir_yol_ara(&db_yolu, &sorgu, sinir)
+}
+
+/// (0.3.0) Seçilen yolların yasak noktaları (rota_planla'ya `yasak_noktalar` olarak verilir).
+#[uniffi::export]
+pub fn yol_noktalari(db_yolu: String, idler: Vec<i64>) -> Result<Vec<YasakNokta>, AramaHatasi> {
+    yol::yol_noktalari(&db_yolu, &idler)
+}
+
+/// (0.3.0) Seçilen yolların gösterim çizgileri (haritada işaretlemek için).
+#[uniffi::export]
+pub fn yol_cizgileri(db_yolu: String, idler: Vec<i64>) -> Result<Vec<Vec<Konum>>, AramaHatasi> {
+    yol::yol_cizgileri(&db_yolu, &idler)
 }
 
 #[uniffi::export]
@@ -146,6 +189,11 @@ pub mod test_destek {
             &cografya::Bolgeler::yeni(bolgeler),
             plan::ADIM_M,
         )
+    }
+
+    /// OSRM rota nesnesinin geometrisi (lat, lon).
+    pub fn rota_sekli(osrm_rota_json: &str) -> Vec<(f64, f64)> {
+        sekil(osrm_rota_json)
     }
 
     /// OSRM rota nesnesinin viraj puanı.
@@ -296,6 +344,7 @@ mod testler {
             },
             ayar(),
             b,
+            vec![],
             false,
         );
         assert!(matches!(r, Err(PlanHatasi::YasakBolgeGerekli { .. })));
@@ -317,6 +366,7 @@ mod testler {
             },
             ayar(),
             b.clone(),
+            vec![],
             true,
         )
         .unwrap();
@@ -345,17 +395,34 @@ mod testler {
             lon: 29.01,
         };
         // Yasaklı istekler hep "No path": izinsiz hata, izinle uyarılı rota
-        let r = rota_planla(motor(true), a.clone(), v.clone(), ayar(), b.clone(), false);
+        let r = rota_planla(
+            motor(true),
+            a.clone(),
+            v.clone(),
+            ayar(),
+            b.clone(),
+            vec![],
+            false,
+        );
         assert!(
             matches!(r, Err(PlanHatasi::YasakBolgeGerekli { .. })),
             "{r:?}"
         );
-        let r = rota_planla(motor(true), a.clone(), v.clone(), ayar(), b.clone(), true).unwrap();
+        let r = rota_planla(
+            motor(true),
+            a.clone(),
+            v.clone(),
+            ayar(),
+            b.clone(),
+            vec![],
+            true,
+        )
+        .unwrap();
         assert!(r.uyari.is_some());
         // Yasaklı istek çalışıyorsa ve düz çizgi bölgeden geçiyorsa: sahte motor bunu bilemez,
         // rota bölgeye girer → yasaksız da girer → iki parça (ilk parça yasaklı düz çizgi, dışarıda)
         let m = motor(false);
-        let r = rota_planla(m, a, v, ayar(), b, false);
+        let r = rota_planla(m, a, v, ayar(), b, vec![], false);
         // ilk parçalar (a→giriş) dışarıda kalabilir ama varışa giden parça bölgeden geçer → izin gerekir
         assert!(r.is_err() || r.unwrap().yasak_icinde_m == 0);
     }
@@ -395,6 +462,83 @@ mod testler {
             istekler[2]["costing_options"]["motorcycle"]["shortest"],
             true
         );
+    }
+
+    #[test]
+    fn yasak_noktalar_tum_isteklerde() {
+        // İki parçalı rota (varış içeride) ve virajlı adaylar dahil her istekte exclude_locations olmalı
+        let n = vec![
+            YasakNokta {
+                lat: 40.97,
+                lon: 29.0,
+                sinif: "motorway".into(),
+            },
+            YasakNokta {
+                lat: 40.98,
+                lon: 29.0,
+                sinif: "trunk".into(),
+            },
+        ];
+        let b = vec![kare("a", 41.0, 29.0, 0.02)];
+        for (varis, viraj) in [
+            (
+                Konum {
+                    lat: 41.01,
+                    lon: 29.01,
+                },
+                VirajModu::Kapali,
+            ),
+            (
+                Konum {
+                    lat: 40.95,
+                    lon: 29.05,
+                },
+                VirajModu::Cok,
+            ),
+        ] {
+            let m = motor(false);
+            let mut ay = ayar();
+            ay.viraj = viraj;
+            let istekler = {
+                let mut p = plan::Planlayici::yeni(m.as_ref(), &ay, &b).noktalarla(&n);
+                p.planla(
+                    &Konum {
+                        lat: 40.9,
+                        lon: 29.0,
+                    },
+                    &varis,
+                    true,
+                )
+                .unwrap();
+                m.istekler.lock().unwrap().clone()
+            };
+            assert!(istekler.len() > 2);
+            for g in &istekler {
+                let e = g["exclude_locations"]
+                    .as_array()
+                    .expect("exclude_locations yok");
+                assert_eq!(e.len(), 2);
+                assert_eq!(e[1]["search_filter"]["max_road_class"], "trunk");
+            }
+        }
+        // Boş listede alan hiç gönderilmez
+        let m = motor(false);
+        rota_planla(
+            m,
+            Konum {
+                lat: 40.9,
+                lon: 29.0,
+            },
+            Konum {
+                lat: 40.95,
+                lon: 29.05,
+            },
+            ayar(),
+            vec![],
+            vec![],
+            false,
+        )
+        .unwrap();
     }
 
     #[test]
