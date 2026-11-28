@@ -16,7 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.content.ContextCompat
 import com.avsessisozx.motorota.ui.AyarlarEkrani
 import com.avsessisozx.motorota.ui.BolgelerEkrani
@@ -49,7 +52,8 @@ class MainActivity : ComponentActivity() {
             lightColorScheme(primary = Color(0xFF1565C0), secondary = Color(0xFFFF6F00), error = Color(0xFFC62828))
         setContent {
             MaterialTheme(colorScheme = tema) {
-                Surface {
+                // testTag'ler UiAutomator'a kaynak kimliği olarak görünsün (emülatör testleri).
+                Surface(Modifier.semantics { testTagsAsResourceId = true }) {
                     var ekran by rememberSaveable {
                         mutableStateOf(if (VeriYoneticisi.hazirMi(this)) Ekran.HARITA else Ekran.VERI)
                     }

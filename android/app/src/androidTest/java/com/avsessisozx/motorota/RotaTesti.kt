@@ -1,9 +1,5 @@
 package com.avsessisozx.motorota
 
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avsessisozx.motorota.core.Konum
 import com.avsessisozx.motorota.rota.BolgeTuru
@@ -18,7 +14,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RotaTesti {
     private val veri = VeriKurali()
-    private val kural = createAndroidComposeRule<MainActivity>()
+    private val kural = EtkinlikKurali()
 
     @get:Rule val zincir = izinliZincir(veri, kural)
 
@@ -42,10 +38,11 @@ class RotaTesti {
         assertEquals("Rota yasak bölgeye giriyor: ${icerdekiler.take(3)}", 0, icerdekiler.size)
         assertEquals(0u, s.plan.yasakIcindeM)
         // Ekranda önizleme
-        kural.runOnUiThread { app.viewModel.hedefSec(TestYardimci.LEVENT, "Levent", TestYardimci.TAKSIM) }
+        kural.etkinlikte { app.viewModel.hedefSec(TestYardimci.LEVENT, "Levent", TestYardimci.TAKSIM) }
         assertTrue(TestYardimci.bekle(60_000) { app.viewModel.durum.value.onizleme != null })
-        kural.waitUntil(20_000) { kural.onAllNodes(androidx.compose.ui.test.hasTestTag("basla")).fetchSemanticsNodes().isNotEmpty() }
-        TestYardimci.ekranGoruntusu("b-taksim-levent") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
+        assertTrue("Önizleme kartı görünmedi", kural.bekleKimlik("basla") != null)
+        Thread.sleep(1500)
+        TestYardimci.ekranGoruntusu("b-taksim-levent")
     }
 
     /** (c) Varış Nişantaşı (yasak bölge içi) için diyalog çıkıyor; Evet ile izinli rota oluşuyor. */
@@ -53,16 +50,17 @@ class RotaTesti {
     fun c_nisantasiDiyalogCikiyor() {
         hazirlik()
         val vm = TestYardimci.app.viewModel
-        kural.runOnUiThread { vm.hedefSec(TestYardimci.NISANTASI, "Nişantaşı", TestYardimci.TAKSIM) }
-        kural.waitUntil(60_000) { kural.onAllNodes(hasText(YASAK_SORUSU)).fetchSemanticsNodes().isNotEmpty() }
-        TestYardimci.ekranGoruntusu("c-yasak-diyalog") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
-        kural.onNodeWithText("Evet").performClick()
+        kural.etkinlikte { vm.hedefSec(TestYardimci.NISANTASI, "Nişantaşı", TestYardimci.TAKSIM) }
+        assertTrue("Yasak bölge diyaloğu çıkmadı", kural.bekleMetin(YASAK_SORUSU, 60_000) != null)
+        TestYardimci.ekranGoruntusu("c-yasak-diyalog")
+        kural.bekleMetin("Evet")!!.click()
         assertTrue("İzinli rota oluşmadı", TestYardimci.bekle(90_000) { vm.durum.value.onizleme?.izinli == true })
         val s = vm.durum.value.onizleme!!
         Gunluk.i("Test", "Nişantaşı izinli: ${s.rota.distance} m, içeride ${s.plan.yasakIcindeM} m, uyarı=${s.plan.uyari}")
         assertTrue("Yolculuk izni sadece bu yolculuk için olmalı", !TestYardimci.app.planlayici.yolculukIzni)
-        kural.waitUntil(20_000) { kural.onAllNodes(androidx.compose.ui.test.hasTestTag("basla")).fetchSemanticsNodes().isNotEmpty() }
-        TestYardimci.ekranGoruntusu("c-izinli-rota") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
-        kural.runOnUiThread { vm.onizlemeKapat() }
+        assertTrue("İzinli rota kartı görünmedi", kural.bekleKimlik("basla") != null)
+        Thread.sleep(1500)
+        TestYardimci.ekranGoruntusu("c-izinli-rota")
+        kural.etkinlikte { vm.onizlemeKapat() }
     }
 }

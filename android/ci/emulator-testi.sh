@@ -26,7 +26,7 @@ adb shell cmd package query-services -a android.intent.action.TTS_SERVICE 2>/dev
 adb logcat -c
 # Her sınıf ayrı çalışır: biri çökerse diğerleri yine koşar.
 : > "$CIKTI/test-sonuc.txt"
-for SINIF in HataRaporuTesti HaritaTesti AramaTesti RotaTesti NavigasyonTesti; do
+for SINIF in VeriTesti HataRaporuTesti HaritaTesti AramaTesti RotaTesti NavigasyonTesti; do
   echo "=== $SINIF ===" | tee -a "$CIKTI/test-sonuc.txt"
   adb shell am instrument -w -r -e class $PKG.$SINIF $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee -a "$CIKTI/test-sonuc.txt"
 done

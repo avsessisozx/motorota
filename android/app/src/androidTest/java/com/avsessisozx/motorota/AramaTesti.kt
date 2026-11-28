@@ -1,9 +1,5 @@
 package com.avsessisozx.motorota
 
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avsessisozx.motorota.core.ara
 import com.avsessisozx.motorota.veri.VeriYoneticisi
@@ -17,7 +13,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AramaTesti {
     private val veri = VeriKurali()
-    private val kural = createAndroidComposeRule<MainActivity>()
+    private val kural = EtkinlikKurali()
 
     @get:Rule val zincir = izinliZincir(veri, kural)
 
@@ -30,9 +26,12 @@ class AramaTesti {
         assumeTrue("Rust çekirdek arama gövdesi henüz iskelet (boş liste)", sonuc.isNotEmpty() || TestYardimci.cekirdekHazir())
         assertTrue("kadıköy için sonuç yok", sonuc.isNotEmpty())
         assertTrue("Sonuçlarda Kadıköy yok: ${sonuc.map { it.ad }}", sonuc.any { it.ad.contains("Kadıköy", ignoreCase = true) || it.aciklama.contains("Kadıköy") })
-        kural.waitUntil(20_000) { kural.onAllNodes(hasTestTag("arama")).fetchSemanticsNodes().isNotEmpty() }
-        kural.onNodeWithTag("arama").performTextInput("kadıköy")
-        kural.waitUntil(20_000) { kural.onAllNodes(hasTestTag("sonuclar")).fetchSemanticsNodes().isNotEmpty() }
-        TestYardimci.ekranGoruntusu("e-arama-kadikoy") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
+        val alan = kural.bekleKimlik("arama")
+        assertTrue("Arama alanı yok", alan != null)
+        alan!!.click()
+        (alan.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText")) ?: alan).text = "kadıköy"
+        assertTrue("Sonuç listesi görünmedi", kural.bekleKimlik("sonuclar") != null)
+        assertTrue("Listede Kadıköy yok", kural.cihaz.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("Kadıköy")), 10_000))
+        TestYardimci.ekranGoruntusu("e-arama-kadikoy")
     }
 }

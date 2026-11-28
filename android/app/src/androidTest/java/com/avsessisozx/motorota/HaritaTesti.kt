@@ -1,7 +1,6 @@
 package com.avsessisozx.motorota
 
 import android.graphics.Color
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,7 +19,7 @@ import org.maplibre.spatialk.geojson.Position
 @RunWith(AndroidJUnit4::class)
 class HaritaTesti {
     private val veri = VeriKurali()
-    private val kural = createAndroidComposeRule<MainActivity>()
+    private val kural = EtkinlikKurali()
 
     @get:Rule val zincir = izinliZincir(veri, kural)
 
@@ -28,19 +27,19 @@ class HaritaTesti {
     fun a_haritaAciliyorVeBosDegil() {
         assumeTrue("veri-test paketi yok (/data/local/tmp/mr-veri)", veri.veriVar)
         assertTrue("Harita durumu oluşmadı", TestYardimci.bekle(30_000) { HaritaKancasi.sorguGuvenli() })
-        kural.runOnUiThread {
+        kural.etkinlikte {
             val d = HaritaKancasi.durum!!
             d.cameraMode = NavigationCameraMode.FREE
             d.cameraState.position = CameraPosition(target = Position(28.9850, 41.0370), zoom = 14.0)
         }
-        val ekran = kural.activity.resources.displayMetrics.let { m -> (m.widthPixels / m.density) to (m.heightPixels / m.density) }
+        val ekran = TestYardimci.ctx.resources.displayMetrics.let { m -> (m.widthPixels / m.density) to (m.heightPixels / m.density) }
         Thread.sleep(4000) // kamera değişiminden sonra çizim
         var ozellikSayisi = 0
         var yolSayisi = 0
         val bulundu =
             TestYardimci.bekle(45_000, 1000) {
                 var tamam = false
-                kural.runOnUiThread {
+                kural.etkinlikte {
                     val p = HaritaKancasi.durum?.cameraState?.projection
                     val f = p?.queryRenderedFeatures(DpRect(0.dp, 0.dp, ekran.first.dp, ekran.second.dp)) ?: emptyList()
                     ozellikSayisi = f.size
@@ -50,7 +49,7 @@ class HaritaTesti {
                 tamam
             }
         Thread.sleep(2000)
-        val bmp = TestYardimci.ekranGoruntusu("a-harita") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
+        val bmp = TestYardimci.ekranGoruntusu("a-harita")
         Gunluk.i("Test", "Harita: stil=${HaritaStili.kaynak}, özellik=$ozellikSayisi, yol=$yolSayisi")
         assertTrue("Haritada yerel PMTiles'tan yol çizilmedi (özellik=$ozellikSayisi)", bulundu)
         assertTrue("Ekran görüntüsü alınamadı", bmp != null)

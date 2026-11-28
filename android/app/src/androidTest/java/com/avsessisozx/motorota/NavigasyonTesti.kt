@@ -2,7 +2,6 @@ package com.avsessisozx.motorota
 
 import android.app.NotificationManager
 import android.speech.tts.TextToSpeech
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.avsessisozx.motorota.core.RotaPlani
 import com.avsessisozx.motorota.rota.PlanSonucu
@@ -23,7 +22,7 @@ import uniffi.ferrostar.createRouteFromOsrmRoute
 @RunWith(AndroidJUnit4::class)
 class NavigasyonTesti {
     private val veri = VeriKurali()
-    private val kural = createAndroidComposeRule<MainActivity>()
+    private val kural = EtkinlikKurali()
 
     @get:Rule val zincir = izinliZincir(veri, kural)
 
@@ -64,26 +63,30 @@ class NavigasyonTesti {
         assertTrue("Rotada sesli talimat yok", s.rota.steps.any { it.spokenInstructions.isNotEmpty() })
         assertTrue("Sesli talimatlar Türkçe değil: ${s.rota.steps.first().spokenInstructions.firstOrNull()?.text}",
             s.rota.steps.flatMap { it.spokenInstructions }.any { t -> listOf("dön", "devam", "sağ", "sol", "varış", "metre", "kilometre").any { t.text.lowercase().contains(it) } })
-        kural.runOnUiThread { vm.yolculuguBaslat(simulasyon = true, plan = s, hedefAdi = "Levent") }
+        kural.etkinlikte { vm.yolculuguBaslat(simulasyon = true, plan = s, hedefAdi = "Levent") }
         assertTrue("Navigasyon başlamadı", TestYardimci.bekle(15_000) { vm.navigationUiState.value.isNavigating() })
         Thread.sleep(5000)
-        TestYardimci.ekranGoruntusu("d-navigasyon-5sn") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
+        TestYardimci.ekranGoruntusu("d-navigasyon-5sn")
+        assertTrue("Navigasyon ekranı açılmadı (arama çubuğu hâlâ görünüyor)",
+            kural.cihaz.wait(androidx.test.uiautomator.Until.gone(androidx.test.uiautomator.By.res("arama")), 10_000))
         assertEquals("Rahatsız Etmeyin açılmadı", NotificationManager.INTERRUPTION_FILTER_PRIORITY, nm.currentInterruptionFilter)
         val ilk = vm.navigationUiState.value.progress?.distanceRemaining
         val bitis = System.currentTimeMillis() + 55_000
         while (System.currentTimeMillis() < bitis) {
             Thread.sleep(5000)
-            assertTrue("Etkinlik kapandı", !kural.activity.isDestroyed)
+            var kapali = true
+            kural.etkinlikte { a -> kapali = a.isDestroyed }
+            assertTrue("Etkinlik kapandı", !kapali)
             val ts = app.ferrostar.state.value.tripState
             assertTrue("Navigasyon durdu: $ts", ts is TripState.Navigating || ts is TripState.Complete)
         }
-        TestYardimci.ekranGoruntusu("d-navigasyon-60sn") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
+        TestYardimci.ekranGoruntusu("d-navigasyon-60sn")
         val son = vm.navigationUiState.value.progress?.distanceRemaining
         Gunluk.i("Test", "Kalan mesafe: $ilk → $son, talimat=${app.ses.talimatSayisi}, son='${app.ses.sonTalimat}', tts=${app.ses.durum.value}")
         assertTrue("Simülasyon ilerlemedi ($ilk → $son)", ilk != null && son != null && son < ilk - 100)
         assertTrue("Sesli talimat tetiklenmedi", app.ses.talimatSayisi > 0)
         assertNotNull("TTS başlamadı: ${app.ses.durum.value}", app.ses.dilSonucu)
-        kural.runOnUiThread { vm.stopNavigation() }
+        kural.etkinlikte { vm.stopNavigation() }
         assertTrue(TestYardimci.bekle(10_000) { !vm.navigationUiState.value.isNavigating() })
         assertEquals("Rahatsız Etmeyin eski haline dönmedi", oncekiFiltre, nm.currentInterruptionFilter)
     }
