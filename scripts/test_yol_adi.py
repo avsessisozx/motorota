@@ -69,7 +69,7 @@ class Topla(osmium.SimpleHandler):
                     pts = [(n.ref, n.location.lat, n.location.lon) for n in w.nodes]
                 except Exception:
                     continue
-                self.yollar[ad].append({"sinif": SINIF[hw], "noktalar": pts})
+                self.yollar[ad].append({"sinif": SINIF[hw], "noktalar": pts, "id": w.id})
 
 
 def m(a, b):
@@ -153,6 +153,26 @@ def ortusme_m(trip, yollar):
     return toplam
 
 
+def gercek_sizinti_m(trip, yollar):
+    """trace_attributes ile rotanın geçtiği OSM yollarından hedef yola ait olanların metresi."""
+    hedef_id = {y["id"] for y in yollar}
+    sekil = []
+    for leg in trip["legs"]:
+        sekil += polyline6(leg["shape"])
+    g = {"shape": [{"lat": a, "lon": b} for a, b in sekil], "costing": "motorcycle",
+         "shape_match": "edge_walk",
+         "filters": {"attributes": ["edge.way_id", "edge.length", "edge.names"], "action": "include"}}
+    req = urllib.request.Request("http://localhost:8002/trace_attributes", data=json.dumps(g).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            c = json.load(r)
+    except Exception as e:  # noqa
+        return f"? ({str(e)[:60]})"
+    km = sum(e.get("length", 0) for e in c.get("edges", []) if e.get("way_id") in hedef_id)
+    return f"{km * 1000:.0f} m"
+
+
 def main():
     pbf, rapor = sys.argv[1:3]
     t = Topla()
@@ -187,8 +207,10 @@ def main():
             km1 = silinmis["trip"]["summary"]["length"]
             if o1 > 300:
                 sorun += 1
-            s.append(f"| {ad} | {len(yollar)} | {len(yasak)} | {a}→{b} | {km0:.1f} / {o0:.0f} m | "
-                     f"{km1:.1f} / {o1:.0f} m | {sure:.1f} |")
+            g0 = gercek_sizinti_m(serbest["trip"], yollar)
+            g1 = gercek_sizinti_m(silinmis["trip"], yollar)
+            s.append(f"| {ad} | {len(yollar)} | {len(yasak)} | {a}→{b} | {km0:.1f} / {o0:.0f} m (gerçek {g0}) | "
+                     f"{km1:.1f} / {o1:.0f} m (gerçek {g1}) | {sure:.1f} |")
 
     # Üçü birden
     hepsi = [y for v in t.yollar.values() for y in v]
@@ -202,7 +224,7 @@ def main():
     else:
         s.append(f"- Normal {serbest['trip']['summary']['length']:.1f} km, silinmiş "
                  f"{sil['trip']['summary']['length']:.1f} km, süre {sure:.1f} sn, "
-                 f"silinen yollar üstünde {ortusme_m(sil['trip'], hepsi):.0f} m")
+                 f"silinen yollar üstünde {ortusme_m(sil['trip'], hepsi):.0f} m (gerçek {gercek_sizinti_m(sil['trip'], hepsi)})")
 
     s += ["", "Not: 'yol üstünde' = rotanın hedef yolun 25 m yakınında geçtiği metre; kesişen/üst geçitler "
           "birkaç on metre sayılır. 300 m üstü = sızıntı.", "", f"Sorun: {sorun}", ""]
