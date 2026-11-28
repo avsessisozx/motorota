@@ -225,6 +225,10 @@ def main():
             N["_giris"] = en_iyi[1]
             p2, h2 = en_iyi[2], None
             p1, h1 = iste(govde(a, "_giris"))
+        if h1 or h2:
+            s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | HATA {h1 or h2} | | |")
+            basarisiz += 1
+            continue
         ic = icerideki_m(sekil_al(p1["trip"])) + icerideki_m(sekil_al(p2["trip"]))
         km = p1["trip"]["summary"]["length"] + p2["trip"]["summary"]["length"]
         s.append(f"| {a} → {b} | {icerideki_m(sekil_al(serbest['trip']))} m | {ic} m ({geri} aday) | "
