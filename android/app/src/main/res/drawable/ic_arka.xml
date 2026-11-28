@@ -1,4 +1,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF1565C0" android:pathData="M0,0h108v108h-108z" />
+    <!-- Gece asfaltı -->
+    <path android:fillColor="#FF1C2126" android:pathData="M0,0h108v108h-108z" />
+    <!-- Ufuk ışığı -->
+    <path android:fillColor="#FF2A3138" android:pathData="M0,0h108v60h-108z" />
+    <!-- Ufka uzanan turuncu yol -->
+    <path android:fillColor="#FFFF6D00" android:pathData="M30,108 L51,60 L57,60 L78,108 Z" />
+    <!-- Orta şerit -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M53.3,66 L54.7,66 L55.1,72 L52.9,72 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M52.6,78 L55.4,78 L56,88 L52,88 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M51.6,95 L56.4,95 L57.2,108 L50.8,108 Z" />
 </vector>

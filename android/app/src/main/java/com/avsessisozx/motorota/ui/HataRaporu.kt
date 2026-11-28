@@ -25,7 +25,9 @@ object HataRaporu {
             val f = VeriYoneticisi.dosya(context, ad)
             sb.appendLine("  $ad: ${if (f.exists()) "${f.length()} bayt" else "yok"} (beklenen ${p?.dosyalar?.get(ad)?.boyut ?: "?"})")
         }
+        sb.appendLine("Paket türü: ${VeriYoneticisi.tur(context).ad}")
         sb.appendLine("Harita stili: ${HaritaStili.kaynak}")
+        u?.let { sb.appendLine("Tema: ${it.ayarlar.tema.value.ad}") }
         if (u != null) {
             sb.appendLine("TTS: ${u.ses.durum.value}")
             sb.appendLine(

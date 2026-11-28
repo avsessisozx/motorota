@@ -52,6 +52,49 @@ class ValhallaMotoru(private val context: Context, private val tarYolu: File) : 
         }
     }
 
+    /**
+     * Çizginin sokak adını Valhalla trace_attributes ile bulur (en çok geçen ad). Bulunamazsa null.
+     * Önce motosiklet, olmazsa yaya profiliyle eşler (yaya yolları/meydanlar için).
+     */
+    @Synchronized
+    fun yolAdi(cizgi: List<com.avsessisozx.motorota.core.Konum>): String? {
+        if (cizgi.size < 2) return null
+        val sekil = org.json.JSONArray()
+        cizgi.forEach { sekil.put(org.json.JSONObject().put("lat", it.lat).put("lon", it.lon)) }
+        for (profil in listOf("motorcycle", "pedestrian")) {
+            val istek =
+                org.json.JSONObject()
+                    .put("shape", sekil)
+                    .put("costing", profil)
+                    .put("shape_match", "map_snap")
+                    .put("trace_options", org.json.JSONObject().put("search_radius", 25))
+                    .put(
+                        "filters",
+                        org.json.JSONObject()
+                            .put("attributes", org.json.JSONArray().put("edge.names").put("edge.length"))
+                            .put("action", "include"),
+                    )
+            try {
+                val cevap = org.json.JSONObject(motor().traceAttributesRaw(istek.toString()))
+                val kenarlar = cevap.optJSONArray("edges") ?: continue
+                val sayac = HashMap<String, Double>()
+                for (i in 0 until kenarlar.length()) {
+                    val k = kenarlar.getJSONObject(i)
+                    val adlar = k.optJSONArray("names") ?: continue
+                    val uzunluk = k.optDouble("length", 0.01)
+                    for (j in 0 until adlar.length()) sayac.merge(adlar.getString(j), uzunluk, Double::plus)
+                }
+                sayac.maxByOrNull { it.value }?.key?.let {
+                    Gunluk.i(ETIKET, "Yol adı ($profil): $it")
+                    return it
+                }
+            } catch (e: Exception) {
+                Gunluk.w(ETIKET, "trace_attributes ($profil) başarısız: ${e.message}")
+            }
+        }
+        return null
+    }
+
     @Synchronized
     fun kapat() {
         valhalla?.close()

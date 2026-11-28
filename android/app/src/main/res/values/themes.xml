@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Tema.MotoRota" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Tema.MotoRota" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/arka</item>
+    </style>
+    <!-- Açılış ekranı (Android 12+ sistem açılışı, eski sürümlerde splashscreen kütüphanesi) -->
+    <style name="Tema.MotoRota.Acilis" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/acilis_arka</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_acilis</item>
+        <item name="postSplashScreenTheme">@style/Tema.MotoRota</item>
+    </style>
 </resources>

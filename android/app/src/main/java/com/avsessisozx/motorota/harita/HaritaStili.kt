@@ -17,16 +17,25 @@ object HaritaStili {
     var kaynak: String = "?"
         private set
 
-    fun hazirla(context: Context): String {
+    fun hazirla(context: Context, koyu: Boolean = false): String {
         val pmtiles = VeriYoneticisi.dosya(context, "harita.pmtiles").absolutePath
         val stilKlasoru = stilleriAc(context)
-        val ham: String
-        if (stilKlasoru != null && File(stilKlasoru, "stil.json").exists()) {
+        var ham: String
+        val koyuDosya = stilKlasoru?.let { File(it, "stil-koyu.json") }
+        if (koyu && koyuDosya != null && koyuDosya.exists()) {
+            ham = koyuDosya.readText()
+            kaynak = "veri/stil (koyu)"
+        } else if (stilKlasoru != null && File(stilKlasoru, "stil.json").exists()) {
             ham = File(stilKlasoru, "stil.json").readText()
             kaynak = "veri/stil"
         } else {
             ham = context.assets.open("yedek-stil.json").bufferedReader().use { it.readText() }
             kaynak = "yedek"
+        }
+        if (koyu && !kaynak.endsWith("(koyu)")) {
+            // Veri paketinde koyu stil yoksa açık stilden koyulaştırılarak üretilir.
+            ham = runCatching { KoyuStil.uret(ham) }.getOrElse { Gunluk.e(ETIKET, "Koyu stil üretilemedi", it); ham }
+            kaynak += " (koyulaştırılmış)"
         }
         val kok = "file://" + (stilKlasoru?.absolutePath ?: "")
         // veri/stil/README.md: {GLYPH} = glyphs klasörü, {SPRITE} = uzantısız sprite dosyası.

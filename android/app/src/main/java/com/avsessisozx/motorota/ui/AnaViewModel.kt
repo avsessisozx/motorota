@@ -11,6 +11,8 @@ import com.avsessisozx.motorota.core.PlanHatasi
 import com.avsessisozx.motorota.core.YerSonucu
 import com.avsessisozx.motorota.core.ara
 import com.avsessisozx.motorota.core.yolTamponu
+import com.avsessisozx.motorota.guncelleme.Guncelleyici
+import com.avsessisozx.motorota.guncelleme.UygulamaSurumu
 import com.avsessisozx.motorota.rota.BolgeTuru
 import com.avsessisozx.motorota.rota.PlanSonucu
 import com.avsessisozx.motorota.veri.VeriYoneticisi
@@ -56,6 +58,7 @@ data class EkranDurumu(
     val mesaj: String? = null,
     val silinecekYol: SilinecekYol? = null,
     val dndIzniGerekli: Boolean = false,
+    val yolAdiAraniyor: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -72,6 +75,91 @@ class AnaViewModel(private val app: MotoRota) :
     val sonuclar: StateFlow<List<YerSonucu>> = _sonuclar.asStateFlow()
 
     private val konumIzni = MutableStateFlow(false)
+    private var sonKonumKayitMs = 0L
+
+    // ---------- Güncelleme ve yeni harita ----------
+    private val _guncelleme = MutableStateFlow<UygulamaSurumu?>(null)
+    val guncelleme: StateFlow<UygulamaSurumu?> = _guncelleme.asStateFlow()
+    private val _guncellemeIlerleme = MutableStateFlow<Float?>(null)
+    val guncellemeIlerleme: StateFlow<Float?> = _guncellemeIlerleme.asStateFlow()
+    private val _yeniHarita = MutableStateFlow<VeriYoneticisi.Surum?>(null)
+    val yeniHarita: StateFlow<VeriYoneticisi.Surum?> = _yeniHarita.asStateFlow()
+
+    /** Açılışta: uygulama güncellemesi (günde bir) ve yeni harita sürümü. İnternet yoksa sessiz. */
+    fun denetimleriYap() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _guncelleme.value = Guncelleyici.kontrolEt(app)
+            haritaDenetimi()
+        }
+    }
+
+    private fun haritaDenetimi() {
+        val prefs = app.getSharedPreferences("guncelleme", android.content.Context.MODE_PRIVATE)
+        val yeni = runCatching { VeriYoneticisi.yeniSurum(app) }
+            .onFailure { Gunluk.w(ETIKET, "Harita sürümü kontrol edilemedi", it) }
+            .getOrNull()
+        _yeniHarita.value = yeni?.takeIf { it.etiket != prefs.getString("harita_ertelenen", null) }
+        yeni?.let { Gunluk.i(ETIKET, "Yeni harita: ${it.etiket}") }
+    }
+
+    /** Ayarlar'daki "Güncellemeleri kontrol et". */
+    fun elleGuncellemeKontrol() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val s = Guncelleyici.kontrolEt(app, zorla = true)
+                _guncelleme.value = s
+                if (s == null) mesaj("MotoRota güncel (${Guncelleyici.mevcutSurum})")
+            } catch (e: Exception) {
+                mesaj("Güncelleme kontrol edilemedi: internet bağlantısını kontrol edin")
+            }
+            haritaDenetimi()
+        }
+    }
+
+    fun guncellemeErtele() {
+        _guncelleme.value = null
+    }
+
+    fun yeniHaritaErtele() {
+        _yeniHarita.value?.let {
+            app.getSharedPreferences("guncelleme", android.content.Context.MODE_PRIVATE).edit()
+                .putString("harita_ertelenen", it.etiket).apply()
+        }
+        _yeniHarita.value = null
+    }
+
+    fun yeniHaritaIndir() {
+        _yeniHarita.value = null
+        com.avsessisozx.motorota.veri.IndirmeServisi.baslat(app, VeriYoneticisi.tur(app))
+    }
+
+    /** APK'yı indirir ve paket yükleyiciyi açar. İndirilen dosyayı döndürür (testler için). */
+    fun guncellemeyiIndir(yukleyiciyiAc: Boolean = true, bitti: (java.io.File?) -> Unit = {}) {
+        val s = _guncelleme.value ?: return
+        if (_guncellemeIlerleme.value != null) return
+        _guncellemeIlerleme.value = 0f
+        viewModelScope.launch {
+            try {
+                val apk = withContext(Dispatchers.IO) { Guncelleyici.indir(app, s) { _guncellemeIlerleme.value = it } }
+                _guncelleme.value = null
+                if (yukleyiciyiAc) {
+                    if (!Guncelleyici.kurulumIzniVar(app)) {
+                        mesaj("Kurulum için \"bilinmeyen uygulamaları yükleme\" izni verin, sonra tekrar Güncelle'ye basın")
+                        app.startActivity(Guncelleyici.izinEkrani(app))
+                    } else {
+                        app.startActivity(Guncelleyici.yukleyiciNiyeti(app, apk))
+                    }
+                }
+                bitti(apk)
+            } catch (e: Throwable) {
+                Gunluk.e(ETIKET, "Güncelleme indirilemedi", e)
+                mesaj("Güncelleme indirilemedi: ${e.message}")
+                bitti(null)
+            } finally {
+                _guncellemeIlerleme.value = null
+            }
+        }
+    }
     private var aramaIsi: Job? = null
 
     override val navigationUiState: StateFlow<NavigationUiState> =
@@ -85,7 +173,14 @@ class AnaViewModel(private val app: MotoRota) :
                 .flatMapLatest { izin ->
                     if (izin) app.konumSaglayici.locationUpdates(2000L).map { it.toUserLocation() } else emptyFlow()
                 }
-                .collect { _konum.value = it }
+                .collect {
+                    _konum.value = it
+                    val simdi = System.currentTimeMillis()
+                    if (simdi - sonKonumKayitMs > 10 * 60_000) {
+                        sonKonumKayitMs = simdi
+                        app.ayarlar.sonKonum = it.coordinates.lat to it.coordinates.lng
+                    }
+                }
         }
         viewModelScope.launch {
             app.ferrostar.state.collect { s ->
@@ -284,19 +379,23 @@ class AnaViewModel(private val app: MotoRota) :
             return
         }
         val cizgiler = listOf(enYakin.second)
-        // Ad: transportation_name katmanındaki en yakın adlı çizgi (yoksa yolun kendi adı/ref).
+        // Ad: karodaki özellikte genelde yok; Valhalla trace_attributes ile sokak adı bulunur.
         fun adi(p: kotlinx.serialization.json.JsonObject?) =
             listOf("name:tr", "name", "ref").firstNotNullOfOrNull { k ->
                 p?.get(k)?.toString()?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
             }
-        val ad =
-            adi(enYakin.first.properties)
-                ?: ozellikler
-                    .filter { adi(it.properties) != null && (it.geometry is LineString || it.geometry is MultiLineString) }
-                    .minByOrNull { f -> parcalar(f).minOfOrNull { cizgiyeUzaklik(hedefK, it) } ?: Double.MAX_VALUE }
-                    ?.let { adi(it.properties) }
-                ?: "Adsız yol"
-        _durum.update { it.copy(silinecekYol = SilinecekYol(ad, cizgiler)) }
+        val parca = yakinParca(hedefK, enYakin.second, 150.0)
+        _durum.update { it.copy(silinecekYol = SilinecekYol("Yol adı aranıyor…", cizgiler), yolAdiAraniyor = true) }
+        viewModelScope.launch {
+            val ad =
+                adi(enYakin.first.properties)
+                    ?: withContext(Dispatchers.Default) { runCatching { app.motor().yolAdi(parca) }.getOrNull() }
+                    ?: "Adsız yol"
+            _durum.update { d ->
+                if (d.silinecekYol?.cizgiler === cizgiler) d.copy(silinecekYol = SilinecekYol(ad, cizgiler), yolAdiAraniyor = false)
+                else d
+            }
+        }
     }
 
     fun yolSilCevabi(evet: Boolean) {
@@ -316,6 +415,20 @@ class AnaViewModel(private val app: MotoRota) :
 
     companion object {
         private const val ETIKET = "AnaVM"
+
+        /** Çizginin, noktaya en yakın yerinin iki yanında yaklaşık [yaricapM] metrelik bölümü. */
+        fun yakinParca(k: Konum, c: List<Konum>, yaricapM: Double): List<Konum> {
+            if (c.size <= 2) return c
+            val enYakinIndeks = c.indices.minBy { cizgiyeUzaklik(c[it], listOf(k, k)) }
+            fun m(a: Konum, b: Konum) = cizgiyeUzaklik(a, listOf(b, b))
+            var bas = enYakinIndeks
+            var d = 0.0
+            while (bas > 0 && d < yaricapM) { d += m(c[bas], c[bas - 1]); bas-- }
+            var son = enYakinIndeks
+            d = 0.0
+            while (son < c.lastIndex && d < yaricapM) { d += m(c[son], c[son + 1]); son++ }
+            return c.subList(bas, son + 1).let { if (it.size >= 2) it else c }
+        }
 
         /** Noktanın çizgiye yaklaşık uzaklığı (metre, yerel düzlem). */
         fun cizgiyeUzaklik(k: Konum, c: List<Konum>): Double {

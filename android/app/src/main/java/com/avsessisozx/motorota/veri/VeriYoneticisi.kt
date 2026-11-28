@@ -4,14 +4,9 @@ import android.content.Context
 import com.avsessisozx.motorota.BuildConfig
 import com.avsessisozx.motorota.Gunluk
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +27,12 @@ data class PaketBilgisi(val surum: String, val tarih: String, val dosyalar: Map<
     }
 }
 
+/** Hangi bölgenin verisi: release'te İstanbul dosyaları "istanbul-" önekiyle durur. */
+enum class PaketTuru(val onek: String, val ad: String, val yaklasik: String) {
+    ISTANBUL("istanbul-", "Sadece İstanbul", "~180 MB"),
+    TURKIYE("", "Tüm Türkiye", "~1,9 GB"),
+}
+
 sealed class IndirmeDurumu {
     data object Bos : IndirmeDurumu()
 
@@ -39,12 +40,15 @@ sealed class IndirmeDurumu {
 
     data class Indiriliyor(
         val etiket: String,
+        val tur: PaketTuru,
         val dosya: String,
-        val indirilen: Long,
-        val toplam: Long,
         val genelIndirilen: Long,
         val genelToplam: Long,
-    ) : IndirmeDurumu()
+        /** bayt/sn, son birkaç saniyenin ortalaması */
+        val hiz: Double,
+    ) : IndirmeDurumu() {
+        val kalanSn: Long get() = if (hiz > 1) ((genelToplam - genelIndirilen) / hiz).toLong() else -1
+    }
 
     data class Dogrulaniyor(val dosya: String, val oran: Float) : IndirmeDurumu()
 
@@ -64,6 +68,16 @@ object VeriYoneticisi {
 
     fun dosya(context: Context, ad: String) = File(klasor(context), ad)
 
+    private fun prefs(context: Context) = context.getSharedPreferences("veri", Context.MODE_PRIVATE)
+
+    /** Yüklü (veya yüklenmekte olan) paketin türü. 0.1.0'dan gelenler Türkiye'dir. */
+    fun tur(context: Context): PaketTuru =
+        runCatching { PaketTuru.valueOf(prefs(context).getString("tur", null) ?: "") }.getOrDefault(PaketTuru.TURKIYE)
+
+    fun turKaydet(context: Context, t: PaketTuru) {
+        prefs(context).edit().putString("tur", t.name).commit()
+    }
+
     fun paket(context: Context): PaketBilgisi? {
         val f = dosya(context, "paket.json")
         if (!f.exists()) return null
@@ -72,40 +86,43 @@ object VeriYoneticisi {
             .getOrNull()
     }
 
+    /** Uzak dosyanın paket.json'daki kaydı; İstanbul önekli yoksa (eski/test paketi) öneksiz. */
+    private fun kayit(p: PaketBilgisi, tur: PaketTuru, ad: String): DosyaBilgisi? =
+        p.dosyalar[tur.onek + ad] ?: if (tur == PaketTuru.ISTANBUL) null else p.dosyalar[ad]
+
     /** Tüm dosyalar var ve boyutları paket.json ile aynıysa hazırdır (sha256 indirmede kontrol edilir). */
     fun hazirMi(context: Context): Boolean {
         val p = paket(context) ?: return false
+        val t = tur(context)
         return GEREKLI.all { ad ->
-            val bilgi = p.dosyalar[ad] ?: return@all false
+            val bilgi = kayit(p, t, ad) ?: return@all false
             val f = dosya(context, ad)
             f.exists() && f.length() == bilgi.boyut
         }
     }
 
-    private val istemci by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .build()
+    /** Yüklü paketin boyutu (bayt). */
+    fun yukluBoyut(context: Context): Long = GEREKLI.sumOf { dosya(context, it).let { f -> if (f.exists()) f.length() else 0L } }
+
+    fun sil(context: Context) {
+        klasor(context).listFiles()?.forEach { it.delete() }
+        Gunluk.i(ETIKET, "Veri paketi silindi")
     }
 
-    data class Surum(val etiket: String, val varliklar: Map<String, Pair<String, Long>>)
+    data class Surum(val etiket: String, val varliklar: Map<String, Pair<String, Long>>) {
+        fun destekler(t: PaketTuru) = (GEREKLI.map { t.onek + it } + "paket.json").all { it in varliklar }
 
-    /** En yeni veri-AAAA-AA-GG release'ini bulur (test derlemesinde veri-test). */
-    fun enYeniSurum(): Surum {
-        val istek =
-            Request.Builder()
-                .url("https://api.github.com/repos/$REPO/releases?per_page=100")
-                .header("Accept", "application/vnd.github+json")
-                .build()
-        val govde =
-            istemci.newCall(istek).execute().use { c ->
-                if (!c.isSuccessful) throw IOException("GitHub cevabı: HTTP ${c.code}")
-                c.body.string()
-            }
-        val arr = JSONArray(govde)
-        val surumler =
+        fun boyut(t: PaketTuru) = GEREKLI.sumOf { varliklar[t.onek + it]?.second ?: 0L }
+    }
+
+    /** GitHub'daki veri release'leri (prerelease dahil), en yeni önce. Test için değiştirilebilir. */
+    @Volatile var surumKaynagi: () -> String = {
+        Indirici.metin("https://api.github.com/repos/$REPO/releases?per_page=100", kisaZaman = true)
+    }
+
+    fun surumler(): List<Surum> {
+        val arr = JSONArray(surumKaynagi())
+        val hepsi =
             (0 until arr.length()).map { arr.getJSONObject(it) }.filter { !it.optBoolean("draft") }.map { r ->
                 val v = r.getJSONArray("assets")
                 Surum(
@@ -116,31 +133,48 @@ object VeriYoneticisi {
                     },
                 )
             }
-        val tamam = surumler.filter { s -> (GEREKLI + "paket.json").all { it in s.varliklar } }
-        val tarihli = tamam.filter { Regex("""veri-\d{4}-\d{2}-\d{2}""").matches(it.etiket) }.sortedByDescending { it.etiket }
-        val test = tamam.firstOrNull { it.etiket == "veri-test" }
-        return (if (BuildConfig.VERI_TEST) test ?: tarihli.firstOrNull() else tarihli.firstOrNull() ?: test)
-            ?: throw IOException("Yayınlanmış veri paketi bulunamadı (veri-* release yok).")
+        val tarihli = hepsi.filter { Regex("""veri-\d{4}-\d{2}-\d{2}""").matches(it.etiket) }.sortedByDescending { it.etiket }
+        val test = hepsi.filter { it.etiket == "veri-test" }
+        return if (BuildConfig.VERI_TEST) test + tarihli else tarihli + test
+    }
+
+    /** Seçilen tür için en yeni uygun veri sürümü. */
+    fun enYeniSurum(t: PaketTuru): Surum =
+        surumler().firstOrNull { it.destekler(t) }
+            ?: throw IOException(
+                if (t == PaketTuru.ISTANBUL) "İstanbul paketi henüz yayınlanmamış." else "Yayınlanmış veri paketi bulunamadı."
+            )
+
+    /** Yüklü olandan daha yeni bir veri sürümü varsa onu döndürür (yeni harita bildirimi). */
+    fun yeniSurum(context: Context): Surum? {
+        val yuklu = paket(context)?.surum ?: return null
+        val t = tur(context)
+        val en = surumler().firstOrNull { it.destekler(t) && it.etiket != "veri-test" } ?: return null
+        // Test paketi (veri-test) güncellenmez; tarihli sürümler etikete göre karşılaştırılır.
+        if (yuklu == "veri-test") return null
+        return if (en.etiket > yuklu) en else null
     }
 
     /** İndirir, kaldığı yerden devam eder, sha256 kontrol eder. paket.json en son yazılır. */
-    suspend fun indir(context: Context, bildir: (IndirmeDurumu) -> Unit) {
+    suspend fun indir(context: Context, t: PaketTuru, bildir: (IndirmeDurumu) -> Unit) {
         bildir(IndirmeDurumu.Araniyor)
-        val surum = enYeniSurum()
-        Gunluk.i(ETIKET, "Veri sürümü: ${surum.etiket}")
+        val surum = enYeniSurum(t)
+        Gunluk.i(ETIKET, "Veri sürümü: ${surum.etiket} (${t.name})")
         val klasor = klasor(context)
-        val paketMetni =
-            istemci.newCall(Request.Builder().url(surum.varliklar.getValue("paket.json").first).build()).execute().use {
-                if (!it.isSuccessful) throw IOException("paket.json indirilemedi: HTTP ${it.code}")
-                it.body.string()
-            }
+        if (tur(context) != t) {
+            // Tür değişti: eski dosyaların doğrulama kaydı geçersiz
+            File(klasor, "paket.json").delete()
+            turKaydet(context, t)
+        }
+        val paketMetni = Indirici.metin(surum.varliklar.getValue("paket.json").first)
         val paket = PaketBilgisi.ayristir(paketMetni)
         val dogrulananlar = dogrulamaOku(context)
+        val kayitlar = GEREKLI.associateWith { ad -> kayit(paket, t, ad) ?: throw IOException("paket.json içinde ${t.onek}$ad yok") }
 
-        val genelToplam = GEREKLI.sumOf { paket.dosyalar[it]?.boyut ?: 0L }
+        val genelToplam = kayitlar.values.sumOf { it.boyut }
         val eksikBoyut =
             GEREKLI.sumOf { ad ->
-                val b = paket.dosyalar[ad] ?: throw IOException("paket.json içinde $ad yok")
+                val b = kayitlar.getValue(ad)
                 val f = File(klasor, ad)
                 if (f.exists() && f.length() == b.boyut && dogrulananlar[ad] == b.sha256) 0L
                 else b.boyut - File(klasor, "$ad.part").let { if (it.exists()) it.length() else 0L }
@@ -152,19 +186,27 @@ object VeriYoneticisi {
         }
 
         var oncekiler = 0L
+        val olcum = ArrayDeque<Pair<Long, Long>>() // (zaman ms, genel bayt)
         for (ad in GEREKLI) {
             currentCoroutineContext().ensureActive()
-            val bilgi = paket.dosyalar.getValue(ad)
+            val bilgi = kayitlar.getValue(ad)
             val hedef = File(klasor, ad)
             if (hedef.exists() && hedef.length() == bilgi.boyut && dogrulananlar[ad] == bilgi.sha256) {
                 oncekiler += bilgi.boyut
                 continue
             }
             val parca = File(klasor, "$ad.part")
-            dosyaIndir(surum.varliklar.getValue(ad).first, parca, bilgi.boyut) { n ->
-                bildir(IndirmeDurumu.Indiriliyor(surum.etiket, ad, n, bilgi.boyut, oncekiler + n, genelToplam))
+            val uzak = surum.varliklar[t.onek + ad]?.first ?: surum.varliklar.getValue(ad).first
+            Indirici.indir(uzak, parca, bilgi.boyut) { n ->
+                val simdi = System.currentTimeMillis()
+                val genel = oncekiler + n
+                olcum.addLast(simdi to genel)
+                while (olcum.size > 2 && simdi - olcum.first().first > 8000) olcum.removeFirst()
+                val ilk = olcum.first()
+                val hiz = if (simdi > ilk.first) (genel - ilk.second) * 1000.0 / (simdi - ilk.first) else 0.0
+                bildir(IndirmeDurumu.Indiriliyor(surum.etiket, t, ad, genel, genelToplam, hiz))
             }
-            val ozet = sha256(parca) { oran -> bildir(IndirmeDurumu.Dogrulaniyor(ad, oran)) }
+            val ozet = Indirici.sha256(parca) { oran -> bildir(IndirmeDurumu.Dogrulaniyor(ad, oran)) }
             if (ozet != bilgi.sha256) {
                 parca.delete()
                 throw IOException("$ad bozuk indi (sha256 uyuşmadı). Tekrar deneyin.")
@@ -180,71 +222,7 @@ object VeriYoneticisi {
         bildir(IndirmeDurumu.Bitti(surum.etiket))
     }
 
-    private suspend fun dosyaIndir(url: String, parca: File, toplam: Long, ilerleme: (Long) -> Unit) {
-        var deneme = 0
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val mevcut = if (parca.exists()) parca.length() else 0L
-            if (mevcut == toplam) return
-            if (mevcut > toplam) parca.delete()
-            try {
-                val istek = Request.Builder().url(url).apply { if (mevcut > 0) header("Range", "bytes=$mevcut-") }.build()
-                istemci.newCall(istek).execute().use { c ->
-                    if (c.code == 416) {
-                        parca.delete()
-                        throw IOException("Sunucu aralığı reddetti, baştan")
-                    }
-                    if (!c.isSuccessful) throw IOException("HTTP ${c.code}")
-                    val ekle = mevcut > 0 && c.code == 206
-                    var n = if (ekle) mevcut else 0L
-                    FileOutputStream(parca, ekle).use { out ->
-                        val girdi = c.body.byteStream()
-                        val tampon = ByteArray(256 * 1024)
-                        var son = 0L
-                        while (true) {
-                            val k = girdi.read(tampon)
-                            if (k < 0) break
-                            out.write(tampon, 0, k)
-                            n += k
-                            if (n - son > 1_000_000) {
-                                son = n
-                                ilerleme(n)
-                                currentCoroutineContext().ensureActive()
-                            }
-                        }
-                    }
-                    ilerleme(n)
-                }
-                deneme = 0
-            } catch (e: IOException) {
-                deneme++
-                Gunluk.w(ETIKET, "İndirme kesildi (deneme $deneme)", e)
-                if (deneme >= 8) throw IOException("İndirme tekrar tekrar kesildi: ${e.message}", e)
-                kotlinx.coroutines.delay(2000L * deneme)
-            }
-        }
-    }
-
-    fun sha256(f: File, ilerleme: (Float) -> Unit = {}): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        val toplam = f.length().coerceAtLeast(1)
-        var n = 0L
-        var son = 0L
-        f.inputStream().use { girdi ->
-            val tampon = ByteArray(1024 * 1024)
-            while (true) {
-                val k = girdi.read(tampon)
-                if (k < 0) break
-                md.update(tampon, 0, k)
-                n += k
-                if (n - son > 50_000_000) {
-                    son = n
-                    ilerleme(n.toFloat() / toplam)
-                }
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
+    fun sha256(f: File, ilerleme: (Float) -> Unit = {}) = Indirici.sha256(f, ilerleme)
 
     private fun dogrulamaOku(context: Context): MutableMap<String, String> {
         val f = dosya(context, "dogrulama.json")

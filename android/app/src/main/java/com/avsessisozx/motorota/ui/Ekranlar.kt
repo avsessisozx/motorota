@@ -22,6 +22,24 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import com.avsessisozx.motorota.veri.PaketTuru
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -88,59 +106,157 @@ fun VeriEkrani(hazir: () -> Unit, geri: (() -> Unit)?) {
     var yenile by remember { mutableIntStateOf(0) }
     val paket = remember(yenile, d) { VeriYoneticisi.paket(context) }
     val hazirMi = remember(yenile, d) { VeriYoneticisi.hazirMi(context) }
+    val yukluTur = remember(yenile, d) { VeriYoneticisi.tur(context) }
+    var secim by remember { mutableStateOf(if (paket == null) PaketTuru.ISTANBUL else yukluTur) }
+    var silSor by remember { mutableStateOf(false) }
+    // Release'teki gerçek boyutlar (internet yoksa yaklaşık değerler gösterilir)
+    var boyutlar by remember { mutableStateOf<Map<PaketTuru, Long>>(emptyMap()) }
+    LaunchedEffect(Unit) {
+        boyutlar =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                        val liste = VeriYoneticisi.surumler()
+                        PaketTuru.entries.associateWith { t -> liste.firstOrNull { it.destekler(t) }?.boyut(t) ?: 0L }
+                            .filterValues { it > 0 }
+                    }
+                    .getOrDefault(emptyMap())
+            }
+    }
     LaunchedEffect(d) {
         if (d is IndirmeDurumu.Bitti) {
             MotoRota.uygulama?.motoruSifirla()
             yenile++
         }
     }
+    val calisiyor = d is IndirmeDurumu.Araniyor || d is IndirmeDurumu.Indiriliyor || d is IndirmeDurumu.Dogrulaniyor
     Sayfa("Harita verisi", geri) { m ->
-        Column(m.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                "MotoRota internetsiz çalışır. Bunun için rota, harita ve arama verisinin bir kez indirilmesi gerekir " +
-                    "(Türkiye için birkaç GB). Wi-Fi kullanmanız önerilir. İndirme yarıda kalırsa kaldığı yerden devam eder."
-            )
-            Text(
-                if (paket != null) "Yüklü paket: ${paket.surum} (${paket.tarih})" + if (hazirMi) "" else " — eksik"
-                else "Yüklü veri yok.",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            when (val s = d) {
-                is IndirmeDurumu.Araniyor -> {
-                    Text("Son veri paketi aranıyor…")
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                is IndirmeDurumu.Indiriliyor -> {
-                    Text("${s.etiket} · ${s.dosya}")
-                    LinearProgressIndicator(
-                        progress = { if (s.genelToplam > 0) s.genelIndirilen.toFloat() / s.genelToplam else 0f },
-                        modifier = Modifier.fillMaxWidth(),
+        Column(
+            m.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("veri-ekrani"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Kart(vurgulu = hazirMi) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (hazirMi) Icons.Filled.CheckCircle else Icons.Filled.Info,
+                        null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp),
                     )
-                    Text("%.0f / %.0f MB".format(s.genelIndirilen / 1e6, s.genelToplam / 1e6))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            if (hazirMi) "${yukluTur.ad} yüklü" else if (paket != null) "Paket eksik" else "Harita yüklü değil",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            if (paket != null) "${paket.surum.removePrefix("veri-")} · ${boyutMetni(VeriYoneticisi.yukluBoyut(context))}"
+                            else "MotoRota internetsiz çalışır; veriyi bir kez indirin.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
-                is IndirmeDurumu.Dogrulaniyor -> {
-                    Text("${s.dosya} doğrulanıyor (sha256)…")
-                    LinearProgressIndicator(progress = { s.oran }, modifier = Modifier.fillMaxWidth())
+            }
+
+            if (!calisiyor) {
+                Text("Paket seçin", style = MaterialTheme.typography.titleMedium)
+                PaketTuru.entries.forEach { t ->
+                    PaketSecenegi(
+                        t,
+                        secili = secim == t,
+                        boyut = boyutlar[t]?.let { boyutMetni(it) } ?: t.yaklasik,
+                        aciklama =
+                            if (t == PaketTuru.ISTANBUL) "İstanbul ve çevresi. Hızlı iner, telefonda az yer kaplar."
+                            else "Bütün Türkiye: harita, rota ve adres arama. Wi-Fi önerilir.",
+                        yuklu = hazirMi && yukluTur == t,
+                    ) { secim = t }
                 }
-                is IndirmeDurumu.Bitti -> Text("İndirme tamamlandı (${s.etiket}).")
-                is IndirmeDurumu.Hata -> Text("Hata: ${s.mesaj}", color = MaterialTheme.colorScheme.error)
+                val metin =
+                    when {
+                        hazirMi && secim == yukluTur -> "Güncelle / onar"
+                        hazirMi -> "${secim.ad}'ye geç"
+                        else -> "İndir"
+                    }
+                BuyukButon(metin, { IndirmeServisi.baslat(context, secim) }, Modifier.fillMaxWidth().testTag("indir"), Icons.Filled.KeyboardArrowDown)
+                if (hazirMi) BuyukButon("Haritaya geç", hazir, Modifier.fillMaxWidth(), Icons.Filled.Place, ButonTuru.IKINCIL)
+                if (paket != null) {
+                    BuyukButon("Paketi sil", { silSor = true }, Modifier.fillMaxWidth(), Icons.Filled.Delete, ButonTuru.CERCEVE)
+                }
+            }
+
+            when (val s = d) {
+                is IndirmeDurumu.Araniyor -> Kart {
+                    Text("Son veri paketi aranıyor…", style = MaterialTheme.typography.titleMedium)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().height(10.dp))
+                }
+                is IndirmeDurumu.Indiriliyor -> Kart {
+                    val oran = if (s.genelToplam > 0) s.genelIndirilen.toFloat() / s.genelToplam else 0f
+                    Text("${s.tur.ad} indiriliyor", style = MaterialTheme.typography.titleMedium)
+                    Text("%%%d".format((oran * 100).toInt()), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                    LinearProgressIndicator(progress = { oran }, modifier = Modifier.fillMaxWidth().height(12.dp))
+                    Text("${boyutMetni(s.genelIndirilen)} / ${boyutMetni(s.genelToplam)} · ${hizMetni(s.hiz)}")
+                    Text(kalanSureMetni(s.kalanSn), style = MaterialTheme.typography.bodyLarge)
+                    Text("Ekran kapansa da indirme sürer; yarıda kalırsa kaldığı yerden devam eder.", style = MaterialTheme.typography.bodySmall)
+                }
+                is IndirmeDurumu.Dogrulaniyor -> Kart {
+                    Text("${s.dosya} doğrulanıyor…", style = MaterialTheme.typography.titleMedium)
+                    LinearProgressIndicator(progress = { s.oran }, modifier = Modifier.fillMaxWidth().height(12.dp))
+                }
+                is IndirmeDurumu.Bitti -> Kart(vurgulu = true) { Text("İndirme tamamlandı (${s.etiket.removePrefix("veri-")}).", style = MaterialTheme.typography.titleMedium) }
+                is IndirmeDurumu.Hata -> Kart { Text("Hata: ${s.mesaj}", color = MaterialTheme.colorScheme.error) }
                 IndirmeDurumu.Bos -> {}
             }
-            val calisiyor = d is IndirmeDurumu.Araniyor || d is IndirmeDurumu.Indiriliyor || d is IndirmeDurumu.Dogrulaniyor
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!calisiyor) {
-                    Button(onClick = { IndirmeServisi.baslat(context) }, modifier = Modifier.testTag("indir")) {
-                        Text(if (paket == null) "İndir" else "Güncelle / tamamla")
-                    }
-                } else {
-                    OutlinedButton(onClick = { IndirmeServisi.durdur(context) }) { Text("Durdur") }
-                }
-                if (hazirMi && !calisiyor) Button(onClick = hazir) { Text("Haritaya geç") }
+            if (calisiyor) {
+                BuyukButon("Durdur", { IndirmeServisi.durdur(context) }, Modifier.fillMaxWidth(), Icons.Filled.Close, ButonTuru.CERCEVE)
             }
-            Text("Konum: ${VeriYoneticisi.klasor(context).absolutePath}", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (silSor) {
+        AlertDialog(
+            onDismissRequest = { silSor = false },
+            title = { Text("Paketi sil") },
+            text = { Text("İndirilen harita verisi silinsin mi? Harita tekrar indirilene kadar kullanılamaz.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    silSor = false
+                    MotoRota.uygulama?.motoruSifirla()
+                    VeriYoneticisi.sil(context)
+                    yenile++
+                }) { Text("Sil") }
+            },
+            dismissButton = { TextButton(onClick = { silSor = false }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+@Composable
+private fun PaketSecenegi(t: PaketTuru, secili: Boolean, boyut: String, aciklama: String, yuklu: Boolean, sec: () -> Unit) {
+    val renk = if (secili) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Card(
+        onClick = sec,
+        modifier = Modifier.fillMaxWidth().testTag("paket-${t.name.lowercase()}"),
+        shape = MaterialTheme.shapes.large,
+        border = androidx.compose.foundation.BorderStroke(if (secili) 3.dp else 1.dp, renk),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = secili, onClick = sec)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.ad + if (yuklu) " (yüklü)" else "", style = MaterialTheme.typography.titleMedium)
+                Text(aciklama, style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(boyut, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
+
+fun hizMetni(bps: Double): String =
+    when {
+        bps <= 0 -> "—"
+        bps >= 1e6 -> "%.1f MB/sn".format(bps / 1e6).replace('.', ',')
+        else -> "%.0f KB/sn".format(bps / 1e3)
+    }
 
 // ---------------- Bölgeler ----------------
 
@@ -190,6 +306,22 @@ fun AyarlarEkrani(geri: () -> Unit, veriAc: () -> Unit, bolgelerAc: () -> Unit, 
 
     Sayfa("Ayarlar", geri) { m ->
         Column(m.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Görünüm", style = MaterialTheme.typography.titleMedium)
+            val tema by app.ayarlar.tema.collectAsState()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.avsessisozx.motorota.Tema.entries.forEach { t ->
+                    FilterChip(
+                        selected = tema == t,
+                        onClick = { app.ayarlar.temaKaydet(t) },
+                        label = { Text(t.ad, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(vertical = 10.dp)) },
+                        modifier = Modifier.testTag("tema-${t.name.lowercase()}"),
+                    )
+                }
+            }
+            if (tema == com.avsessisozx.motorota.Tema.OTOMATIK) {
+                Text("Gündüz açık, gece koyu (gün doğumu/batımı konuma göre; konum yoksa 07-19).", style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(12.dp))
             Text("Rota", style = MaterialTheme.typography.titleMedium)
             AnahtarSatiri("Otoyoldan kaçın", rota.otoyoldanKacin) { app.ayarlar.rotaKaydet(rota.copy(otoyoldanKacin = it)) }
             AnahtarSatiri("Ücretli yoldan kaçın", rota.ucretlidenKacin) { app.ayarlar.rotaKaydet(rota.copy(ucretlidenKacin = it)) }
@@ -229,9 +361,16 @@ fun AyarlarEkrani(geri: () -> Unit, veriAc: () -> Unit, bolgelerAc: () -> Unit, 
             }
             Spacer(Modifier.height(12.dp))
             Text("Diğer", style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = veriAc, modifier = Modifier.fillMaxWidth()) { Text("Harita verisi") }
-            OutlinedButton(onClick = bolgelerAc, modifier = Modifier.fillMaxWidth()) { Text("Yasak bölgeler") }
-            OutlinedButton(onClick = hataAc, modifier = Modifier.fillMaxWidth().testTag("hata-raporu-ac")) { Text("Hata raporu") }
+            BuyukButon("Harita verisi", veriAc, Modifier.fillMaxWidth(), Icons.Filled.Place, ButonTuru.IKINCIL)
+            BuyukButon("Yasak bölgeler", bolgelerAc, Modifier.fillMaxWidth(), Icons.AutoMirrored.Filled.List, ButonTuru.IKINCIL)
+            BuyukButon(
+                "Güncellemeleri kontrol et",
+                { app.viewModel.elleGuncellemeKontrol() },
+                Modifier.fillMaxWidth().testTag("guncelleme-kontrol"),
+                Icons.Filled.Refresh,
+                ButonTuru.IKINCIL,
+            )
+            BuyukButon("Hata raporu", hataAc, Modifier.fillMaxWidth().testTag("hata-raporu-ac"), Icons.Filled.Warning, ButonTuru.CERCEVE)
             Text("Sürüm ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SURUM})", style = MaterialTheme.typography.bodySmall)
             Text("Harita verisi © OpenStreetMap katkıcıları (ODbL)", style = MaterialTheme.typography.bodySmall)
         }

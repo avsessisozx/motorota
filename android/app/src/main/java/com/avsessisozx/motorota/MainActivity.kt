@@ -9,15 +9,19 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.avsessisozx.motorota.ui.GuncellemeDiyalogu
+import com.avsessisozx.motorota.ui.MotoRotaTemasi
+import com.avsessisozx.motorota.ui.koyuTemaMi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.content.ContextCompat
@@ -44,14 +48,15 @@ class MainActivity : ComponentActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as MotoRota
         izinleriIste()
-        val tema =
-            lightColorScheme(primary = Color(0xFF1565C0), secondary = Color(0xFFFF6F00), error = Color(0xFFC62828))
+        app.viewModel.denetimleriYap()
         setContent {
-            MaterialTheme(colorScheme = tema) {
+            val koyu = koyuTemaMi()
+            MotoRotaTemasi(koyu) {
                 // testTag'ler UiAutomator'a kaynak kimliği olarak görünsün (emülatör testleri).
                 Surface(Modifier.semantics { testTagsAsResourceId = true }) {
                     var ekran by rememberSaveable {
@@ -76,6 +81,16 @@ class MainActivity : ComponentActivity() {
                                 hataAc = { ekran = Ekran.HATA },
                             )
                         Ekran.HATA -> HataRaporuEkrani(geri = { ekran = Ekran.AYARLAR })
+                    }
+                    GuncellemeDiyalogu(app.viewModel)
+                    // Ayarlar'dan elle kontrol mesajları (harita ekranı dışında da görünsün)
+                    val d by app.viewModel.durum.collectAsState()
+                    if (ekran != Ekran.HARITA) d.mesaj?.let { m ->
+                        val c = LocalContext.current
+                        LaunchedEffect(m) {
+                            android.widget.Toast.makeText(c, m, android.widget.Toast.LENGTH_LONG).show()
+                            app.viewModel.mesajGosterildi()
+                        }
                     }
                 }
             }

@@ -7,6 +7,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class Tema(val ad: String) {
+    ACIK("Açık"),
+    KOYU("Koyu"),
+    OTOMATIK("Otomatik"),
+}
+
 enum class BildirimModu(val ad: String) {
     GIZLE("Gizle"),
     SESLI_OKU("Sesli oku"),
@@ -28,6 +34,24 @@ class Ayarlar(context: Context) {
 
     private val _rahatsizEtmeyin = MutableStateFlow(prefs.getBoolean("rahatsiz_etmeyin", true))
     val rahatsizEtmeyin: StateFlow<Boolean> = _rahatsizEtmeyin.asStateFlow()
+
+    private val _tema =
+        MutableStateFlow(runCatching { Tema.valueOf(prefs.getString("tema", null) ?: "") }.getOrDefault(Tema.OTOMATIK))
+    val tema: StateFlow<Tema> = _tema.asStateFlow()
+
+    fun temaKaydet(t: Tema) {
+        prefs.edit().putString("tema", t.name).apply()
+        _tema.value = t
+    }
+
+    /** Otomatik tema için son bilinen konum (gün doğumu/batımı hesabı). */
+    var sonKonum: Pair<Double, Double>?
+        get() =
+            if (prefs.contains("son_lat")) prefs.getFloat("son_lat", 0f).toDouble() to prefs.getFloat("son_lon", 0f).toDouble()
+            else null
+        set(v) {
+            if (v != null) prefs.edit().putFloat("son_lat", v.first.toFloat()).putFloat("son_lon", v.second.toFloat()).apply()
+        }
 
     private fun rotaOku() =
         RotaAyarlari(

@@ -18,7 +18,7 @@ class VeriTesti {
 
     @Test
     fun g_veriSurumuBulunuyor() {
-        val s = VeriYoneticisi.enYeniSurum()
+        val s = VeriYoneticisi.enYeniSurum(com.avsessisozx.motorota.veri.PaketTuru.TURKIYE)
         Gunluk.i("Test", "Veri sürümü: ${s.etiket}, varlıklar=${s.varliklar.keys}")
         assertTrue(s.etiket.startsWith("veri-"))
         assertTrue((VeriYoneticisi.GEREKLI + "paket.json").all { it in s.varliklar })

@@ -30,7 +30,9 @@ val cekirdekKontrol by tasks.registering {
 
 tasks.named("preBuild") { dependsOn(veriVarliklari, cekirdekKontrol) }
 
-val surumKodu = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+// versionCode her CI çalışmasında artar (güncellemeler üst üste kurulur); 0.2.0 için en az 200.
+val surumKodu = 200 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+val surumAdi = "0.2.0"
 
 android {
     namespace = "com.avsessisozx.motorota"
@@ -41,7 +43,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = surumKodu
-        versionName = "0.1.$surumKodu"
+        versionName = surumAdi
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GIT_SURUM", "\"${System.getenv("GITHUB_SHA")?.take(7) ?: "yerel"}\"")
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -110,6 +112,7 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose-android:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")

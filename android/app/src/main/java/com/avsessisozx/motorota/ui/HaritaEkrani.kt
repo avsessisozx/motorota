@@ -22,6 +22,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.LinearProgressIndicator
+import com.avsessisozx.motorota.veri.VeriYoneticisi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -75,7 +86,8 @@ fun HaritaEkrani(vm: AnaViewModel, menuAc: () -> Unit, bolgelerAc: () -> Unit) {
     val durum by vm.durum.collectAsState()
     val ui by vm.navigationUiState.collectAsState()
     val bolgeler by app.bolgeler.bolgeler.collectAsState()
-    val stil = remember { HaritaStili.hazirla(context) }
+    val koyu = koyuTemaMi()
+    val stil = remember(koyu) { HaritaStili.hazirla(context, koyu) }
     val haritaDurumu = rememberNavigationMapState()
     val navigasyonda = ui.isNavigating()
 
@@ -141,8 +153,9 @@ fun HaritaEkrani(vm: AnaViewModel, menuAc: () -> Unit, bolgelerAc: () -> Unit) {
         }
 
         if (!navigasyonda) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AramaCubugu(vm, menuAc)
+                YeniHaritaKarti(vm)
                 Spacer(Modifier.weight(1f))
                 AltPanel(vm, durum, bolgelerAc)
             }
@@ -157,10 +170,10 @@ private fun AramaCubugu(vm: AnaViewModel, menuAc: () -> Unit) {
     var metin by remember { mutableStateOf("") }
     val sonuclar by vm.sonuclar.collectAsState()
     Column {
-        Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp, shadowElevation = 3.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = menuAc, modifier = Modifier.testTag("menu")) {
-                    Icon(Icons.Filled.Menu, contentDescription = "Menü")
+        Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 3.dp, shadowElevation = 6.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
+                IconButton(onClick = menuAc, modifier = Modifier.size(60.dp).testTag("menu")) {
+                    Icon(Icons.Filled.Menu, contentDescription = "Menü", modifier = Modifier.size(30.dp))
                 }
                 OutlinedTextField(
                     value = metin,
@@ -170,6 +183,8 @@ private fun AramaCubugu(vm: AnaViewModel, menuAc: () -> Unit) {
                     },
                     modifier = Modifier.weight(1f).testTag("arama"),
                     singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    textStyle = MaterialTheme.typography.bodyLarge,
                     placeholder = { Text("Yer, adres, benzinlik ara") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
@@ -185,7 +200,7 @@ private fun AramaCubugu(vm: AnaViewModel, menuAc: () -> Unit) {
             }
         }
         if (sonuclar.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(max = 320.dp)) {
+            Card(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(max = 360.dp), shape = MaterialTheme.shapes.large) {
                 LazyColumn(Modifier.testTag("sonuclar")) {
                     items(sonuclar) { s ->
                         Column(
@@ -195,7 +210,7 @@ private fun AramaCubugu(vm: AnaViewModel, menuAc: () -> Unit) {
                                     vm.aramaTemizle()
                                     vm.hedefSec(s.konum, s.ad)
                                 }
-                                .padding(12.dp)
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
                         ) {
                             Text(s.ad, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
@@ -228,54 +243,53 @@ private fun turAdi(t: String) =
 @Composable
 private fun AltPanel(vm: AnaViewModel, durum: EkranDurumu, bolgelerAc: () -> Unit) {
     var adSor by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            when {
-                durum.mod == HaritaModu.BOLGE_CIZ -> {
-                    Text("Bölge çiz: haritaya dokunarak köşe ekleyin (${durum.cizim.size} nokta)")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { vm.cizimGeriAl() }, enabled = durum.cizim.isNotEmpty()) { Text("Geri al") }
-                        OutlinedButton(onClick = { vm.modSec(HaritaModu.NORMAL) }) { Text("İptal") }
-                        Button(onClick = { adSor = true }, enabled = durum.cizim.size >= 3) { Text("Bitir") }
+    Kart {
+        when {
+            durum.mod == HaritaModu.BOLGE_CIZ -> {
+                Text("Bölge çiz", style = MaterialTheme.typography.titleMedium)
+                Text("Haritaya dokunarak köşe ekleyin · ${durum.cizim.size} nokta")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BuyukButon("Geri al", { vm.cizimGeriAl() }, Modifier.weight(1f), Icons.AutoMirrored.Filled.ArrowBack, ButonTuru.CERCEVE, durum.cizim.isNotEmpty())
+                    BuyukButon("İptal", { vm.modSec(HaritaModu.NORMAL) }, Modifier.weight(1f), Icons.Filled.Close, ButonTuru.CERCEVE)
+                    BuyukButon("Bitir", { adSor = true }, Modifier.weight(1f), Icons.Filled.Check, enabled = durum.cizim.size >= 3)
+                }
+            }
+            durum.mod == HaritaModu.YOL_SIL -> {
+                Text("Yol sil", style = MaterialTheme.typography.titleMedium)
+                Text("Rotalardan çıkarmak istediğiniz yolun üstüne dokunun.")
+                BuyukButon("Bitti", { vm.modSec(HaritaModu.NORMAL) }, Modifier.fillMaxWidth(), Icons.Filled.Check, ButonTuru.IKINCIL)
+            }
+            durum.planlaniyor -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(32.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text("Rota hesaplanıyor…", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            durum.onizleme != null -> {
+                val s = durum.onizleme
+                val dk = s.rota.steps.sumOf { it.duration } / 60
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Place, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(durum.hedef?.ad ?: "Hedef", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("%.1f km · %.0f dk".format(s.rota.distance / 1000, dk).replace('.', ','), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                durum.mod == HaritaModu.YOL_SIL -> {
-                    Text("Rotalardan çıkarmak istediğiniz yolun üstüne dokunun.")
-                    OutlinedButton(onClick = { vm.modSec(HaritaModu.NORMAL) }) { Text("Bitti") }
+                s.plan.uyari?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (s.izinli) Text("Bu yolculukta yasak bölgeye giriş onaylandı.", color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BuyukButon("Başla", { vm.yolculuguBaslat() }, Modifier.weight(2f).testTag("basla"), Icons.Filled.PlayArrow)
+                    BuyukButon("Kapat", { vm.onizlemeKapat() }, Modifier.weight(1f), Icons.Filled.Close, ButonTuru.CERCEVE)
                 }
-                durum.planlaniyor -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(24.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Rota hesaplanıyor…")
-                    }
-                }
-                durum.onizleme != null -> {
-                    val s = durum.onizleme
-                    val dk = s.rota.steps.sumOf { it.duration } / 60
-                    Text(durum.hedef?.ad ?: "Hedef", style = MaterialTheme.typography.titleMedium)
-                    Text("%.1f km · %.0f dk".format(s.rota.distance / 1000, dk))
-                    s.plan.uyari?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (s.izinli) Text("Bu yolculukta yasak bölgeye giriş onaylandı.", color = MaterialTheme.colorScheme.error)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { vm.yolculuguBaslat() }, modifier = Modifier.testTag("basla")) { Text("Başla") }
-                        OutlinedButton(onClick = { vm.onizlemeKapat() }) { Text("Kapat") }
-                    }
-                }
-                else -> {
-                    Text("Hedef için haritaya uzun basın veya arayın.", style = MaterialTheme.typography.bodySmall)
-                    val kucuk = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilledTonalButton(onClick = { vm.modSec(HaritaModu.BOLGE_CIZ) }, Modifier.weight(1f), contentPadding = kucuk) {
-                            Text("Bölge çiz", maxLines = 1)
-                        }
-                        FilledTonalButton(onClick = { vm.modSec(HaritaModu.YOL_SIL) }, Modifier.weight(1f), contentPadding = kucuk) {
-                            Text("Yol sil", maxLines = 1)
-                        }
-                        FilledTonalButton(onClick = bolgelerAc, Modifier.weight(1f), contentPadding = kucuk) {
-                            Text("Bölgeler", maxLines = 1)
-                        }
-                    }
+            }
+            else -> {
+                Text("Hedef için haritaya uzun basın veya arayın.", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BuyukButon("Bölge çiz", { vm.modSec(HaritaModu.BOLGE_CIZ) }, Modifier.weight(1f), Icons.Filled.Edit, ButonTuru.IKINCIL, dikey = true)
+                    BuyukButon("Yol sil", { vm.modSec(HaritaModu.YOL_SIL) }, Modifier.weight(1f), Icons.Filled.Delete, ButonTuru.IKINCIL, dikey = true)
+                    BuyukButon("Bölgeler", bolgelerAc, Modifier.weight(1f), Icons.AutoMirrored.Filled.List, ButonTuru.IKINCIL, dikey = true)
                 }
             }
         }
@@ -298,6 +312,26 @@ private fun AltPanel(vm: AnaViewModel, durum: EkranDurumu, bolgelerAc: () -> Uni
 }
 
 @Composable
+private fun YeniHaritaKarti(vm: AnaViewModel) {
+    val yeni by vm.yeniHarita.collectAsState()
+    val s = yeni ?: return
+    Kart(Modifier.testTag("yeni-harita"), vurgulu = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Yeni harita var", style = MaterialTheme.typography.titleMedium)
+                Text("${s.etiket.removePrefix("veri-")} · ${boyutMetni(s.boyut(VeriYoneticisi.tur(LocalContext.current)))}")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BuyukButon("İndir", { vm.yeniHaritaIndir() }, Modifier.weight(1f))
+            BuyukButon("Sonra", { vm.yeniHaritaErtele() }, Modifier.weight(1f), tur = ButonTuru.CERCEVE)
+        }
+    }
+}
+
+@Composable
 private fun Diyaloglar(vm: AnaViewModel, durum: EkranDurumu) {
     val context = LocalContext.current
     if (durum.yasakSorusu != null) {
@@ -313,8 +347,8 @@ private fun Diyaloglar(vm: AnaViewModel, durum: EkranDurumu) {
         AlertDialog(
             onDismissRequest = { vm.yolSilCevabi(false) },
             title = { Text("Yolu sil") },
-            text = { Text("\"${y.ad}\" rotalardan çıkarılsın mı? (${y.cizgiler.size} parça)") },
-            confirmButton = { TextButton(onClick = { vm.yolSilCevabi(true) }) { Text("Evet") } },
+            text = { Text(if (durum.yolAdiAraniyor) "Yol adı aranıyor…" else "\"${y.ad}\" rotalardan çıkarılsın mı?") },
+            confirmButton = { TextButton(onClick = { vm.yolSilCevabi(true) }, enabled = !durum.yolAdiAraniyor) { Text("Evet") } },
             dismissButton = { TextButton(onClick = { vm.yolSilCevabi(false) }) { Text("Hayır") } },
         )
     }
@@ -339,6 +373,34 @@ private fun Diyaloglar(vm: AnaViewModel, durum: EkranDurumu) {
             dismissButton = { TextButton(onClick = { vm.dndUyarisiKapandi() }) { Text("Şimdi değil") } },
         )
     }
+}
+
+@Composable
+fun GuncellemeDiyalogu(vm: AnaViewModel) {
+    val s by vm.guncelleme.collectAsState()
+    val ilerleme by vm.guncellemeIlerleme.collectAsState()
+    val surum = s ?: return
+    AlertDialog(
+        onDismissRequest = { if (ilerleme == null) vm.guncellemeErtele() },
+        icon = { Icon(Icons.Filled.Refresh, null) },
+        title = { Text("Yeni sürüm: ${surum.etiket.removePrefix("v")}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MotoRota'nın yeni sürümü hazır (${boyutMetni(surum.boyut)}).")
+                if (surum.notlar.isNotBlank()) {
+                    Text(surum.notlar.take(500), style = MaterialTheme.typography.bodySmall)
+                }
+                ilerleme?.let {
+                    LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth())
+                    Text("İndiriliyor… %%%d".format((it * 100).toInt()))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.guncellemeyiIndir() }, enabled = ilerleme == null) { Text("Güncelle") }
+        },
+        dismissButton = { TextButton(onClick = { vm.guncellemeErtele() }, enabled = ilerleme == null) { Text("Sonra") } },
+    )
 }
 
 const val YASAK_SORUSU = "Varış yasak bölgede. Yine de girilsin mi?"

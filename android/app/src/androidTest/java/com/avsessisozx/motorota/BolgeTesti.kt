@@ -54,16 +54,23 @@ class BolgeTesti {
         val yukseklik = m.heightPixels / m.density
         kural.etkinlikte { vm.modSec(HaritaModu.YOL_SIL) }
         var bulundu = false
-        // Ortada yol yoksa çevresindeki birkaç noktayı dene
-        loop@ for (dx in listOf(0, 30, -30, 60, -60)) for (dy in listOf(0, 40, -40, 80)) {
+        val adlar = mutableListOf<String>()
+        // Ortada yol yoksa ya da adsızsa çevresindeki noktaları dene (yol adı traceAttributes ile)
+        loop@ for (dx in listOf(0, 30, -30, 60, -60, 90)) for (dy in listOf(0, 40, -40, 80, -80)) {
             kural.etkinlikte {
                 vm.haritaDokunuldu(Konum(0.0, 0.0), DpOffset((genislik / 2 + dx).dp, (yukseklik / 2 + dy).dp),
                     HaritaKancasi.durum?.cameraState?.projection)
             }
             Thread.sleep(300)
-            if (vm.durum.value.silinecekYol != null) { bulundu = true; break@loop }
+            if (vm.durum.value.silinecekYol == null) continue
+            assertTrue("Yol adı bulunamadı (zaman aşımı)", TestYardimci.bekle(15_000) { !vm.durum.value.yolAdiAraniyor })
+            val ad = vm.durum.value.silinecekYol!!.ad
+            adlar += ad
+            if (ad != "Adsız yol") { bulundu = true; break@loop }
+            kural.etkinlikte { vm.yolSilCevabi(false) }
         }
-        assertTrue("Dokunulan yerde yol bulunamadı", bulundu)
+        Gunluk.i("Test", "Dokunulan yol adları: $adlar")
+        assertTrue("Adı olan yol bulunamadı: $adlar", bulundu)
         Thread.sleep(800)
         TestYardimci.ekranGoruntusu("i-yol-sil-sorusu")
         val yolAdi = vm.durum.value.silinecekYol!!.ad

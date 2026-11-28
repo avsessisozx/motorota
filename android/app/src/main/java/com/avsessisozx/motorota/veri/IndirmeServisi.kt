@@ -34,8 +34,10 @@ class IndirmeServisi : Service() {
         private val _durum = MutableStateFlow<IndirmeDurumu>(IndirmeDurumu.Bos)
         val durum: StateFlow<IndirmeDurumu> = _durum.asStateFlow()
 
-        fun baslat(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, IndirmeServisi::class.java))
+        fun baslat(context: Context, tur: PaketTuru) {
+            ContextCompat.startForegroundService(
+                context, Intent(context, IndirmeServisi::class.java).putExtra("tur", tur.name),
+            )
         }
 
         fun durdur(context: Context) {
@@ -52,18 +54,21 @@ class IndirmeServisi : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         kanalOlustur()
-        val tur =
+        val servisTuru =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        ServiceCompat.startForeground(this, BILDIRIM_ID, bildirim("Hazırlanıyor…", 0, true), tur)
+        ServiceCompat.startForeground(this, BILDIRIM_ID, bildirim("Hazırlanıyor…", 0, true), servisTuru)
         if (is_?.isActive == true) return START_NOT_STICKY
         kilit =
             (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MotoRota:indirme")
                 .apply { acquire(6 * 60 * 60 * 1000L) }
+        val tur =
+            runCatching { PaketTuru.valueOf(intent?.getStringExtra("tur") ?: "") }
+                .getOrDefault(VeriYoneticisi.tur(this))
         is_ =
             kapsam.launch {
                 try {
-                    VeriYoneticisi.indir(this@IndirmeServisi) { d ->
+                    VeriYoneticisi.indir(this@IndirmeServisi, tur) { d ->
                         _durum.value = d
                         guncelle(d)
                     }
@@ -95,13 +100,15 @@ class IndirmeServisi : Service() {
         val (metin, yuzde) =
             when (d) {
                 is IndirmeDurumu.Indiriliyor ->
-                    "${d.dosya}: %.0f / %.0f MB".format(d.genelIndirilen / 1e6, d.genelToplam / 1e6) to
+                    "%.0f / %.0f MB · %s".format(d.genelIndirilen / 1e6, d.genelToplam / 1e6, kalanMetni(d.kalanSn)) to
                         (if (d.genelToplam > 0) (d.genelIndirilen * 100 / d.genelToplam).toInt() else 0)
                 is IndirmeDurumu.Dogrulaniyor -> "${d.dosya} doğrulanıyor" to (d.oran * 100).toInt()
                 else -> "Hazırlanıyor…" to 0
             }
         getSystemService(NotificationManager::class.java).notify(BILDIRIM_ID, bildirim(metin, yuzde, false))
     }
+
+    private fun kalanMetni(sn: Long) = com.avsessisozx.motorota.ui.kalanSureMetni(sn)
 
     private fun bildirim(metin: String, yuzde: Int, belirsiz: Boolean): Notification {
         val ac =
