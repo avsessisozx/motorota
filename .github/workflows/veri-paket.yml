@@ -223,6 +223,10 @@ jobs:
               --notes "Otomatik üretilen MotoRota veri paketi ($KAPSAM). Harita verisi © OpenStreetMap katkıcıları (ODbL)."
           fi
           echo "ETIKET=$ETIKET" >> "$GITHUB_ENV"
+          # Eski veri release'leri de prerelease olsun (uygulama "en son sürüm" olarak APK release'ini görsün)
+          for t in $(gh release list --limit 100 --json tagName,isPrerelease                      -q '.[] | select(.tagName | startswith("veri-")) | select(.isPrerelease | not) | .tagName'); do
+            gh release edit "$t" --prerelease && echo "$t prerelease yapıldı"
+          done
 
       - name: Rapor
         if: always()
