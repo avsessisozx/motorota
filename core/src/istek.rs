@@ -2,7 +2,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::{Konum, RotaAyarlari, YasakBolge};
+use crate::{Konum, RotaAyarlari, YasakBolge, YasakNokta};
 
 /// Virajlı modda denenen ek costing ayarları.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,6 +64,8 @@ pub fn halka_json(h: &[Konum]) -> Value {
 
 pub struct IstekSecenek<'a> {
     pub yasak: Option<&'a [YasakBolge]>,
+    /// (0.3.0) Yol adıyla silinen yolların noktaları; her istekte exclude_locations olarak gider.
+    pub noktalar: &'a [YasakNokta],
     pub varyant: Varyant,
     pub alternatif: u32,
 }
@@ -101,6 +103,22 @@ pub fn istek(noktalar: &[Konum], ayar: &RotaAyarlari, s: &IstekSecenek) -> Value
         if !halkalar.is_empty() {
             g["exclude_polygons"] = Value::Array(halkalar);
         }
+    }
+    if !s.noktalar.is_empty() {
+        let n: Vec<Value> = s
+            .noktalar
+            .iter()
+            .filter(|p| p.lat.is_finite() && p.lon.is_finite())
+            .map(|p| {
+                let mut v = json!({"lat": p.lat, "lon": p.lon});
+                if !p.sinif.is_empty() {
+                    v["search_filter"] =
+                        json!({"min_road_class": p.sinif, "max_road_class": p.sinif});
+                }
+                v
+            })
+            .collect();
+        g["exclude_locations"] = Value::Array(n);
     }
     if s.alternatif > 0 {
         g["alternates"] = json!(s.alternatif);
@@ -148,6 +166,11 @@ mod testler {
             &ayar(),
             &IstekSecenek {
                 yasak: Some(&b),
+                noktalar: &[YasakNokta {
+                    lat: 41.0,
+                    lon: 28.7,
+                    sinif: "motorway".into(),
+                }],
                 varyant: Varyant::Kisa,
                 alternatif: 2,
             },
@@ -168,6 +191,11 @@ mod testler {
         assert_eq!(g["exclude_polygons"][0][0], json!([2.0, 1.0]));
         assert_eq!(g["exclude_polygons"][0].as_array().unwrap().len(), 4);
         assert_eq!(g["locations"][1]["lat"], 41.1);
+        let n = &g["exclude_locations"][0];
+        assert_eq!(n["lat"], 41.0);
+        assert_eq!(n["lon"], 28.7);
+        assert_eq!(n["search_filter"]["min_road_class"], "motorway");
+        assert_eq!(n["search_filter"]["max_road_class"], "motorway");
     }
 
     #[test]
