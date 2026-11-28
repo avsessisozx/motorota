@@ -1,6 +1,7 @@
 # DURUM – MotoRota
 
 ## Sürüm
+- v0.2.0 – 2026-11-28 – Android run 46165291948, emülatör 17/17. Paket seçimi (İstanbul/Türkiye), temalar, uygulama içi güncelleme, yeni harita kartı, yol adı, arama katlama. Veri aylık cron (her ayın 1i). Doğrulanmayan: gerçek telefonda güncelleme kurulumu, ikon/açılış ekranı görseli, tam Türkiye indirmesi.
 - v0.1.0 – 2026-11-28 – APK release (Android CI run 46139683429, emülatör testleri 11/11). Veri: veri-2026-11-28 (Türkiye), veri-test (İstanbul).
 
 ## Kararlar
@@ -48,8 +49,6 @@
 
 ## Bilinen eksikler
 - İstanbul ana yollarında turn:lanes %1.6 → şerit oku nadiren çıkar (veri eksiği).
-- Arama: ı/i katlaması yok ("nisantasi" Nişantaşı'nı bulmaz; arama.sqlite yeniden üretilmeli); çekirdek sıralaması yakınlığı öne alıyor ("kadıköy" ilk sonuç sokak).
-- Yol silmede ad çoğu zaman "Adsız yol".
 - APK ~98 MB (Valhalla kütüphanesi).
 - Çekirdek kararları (onaylandı): başlangıç bölgedeyse onaysız çıkış + uyarı; iki parçalı rotada virajlı mod yok; aday giriş 24 ile sınırlı.
 - Android'de Valhalla exclude polygon sınırları 5000 km / 200k köşeye yükseltildi.
@@ -57,4 +56,4 @@
 - Release oluşturma oturumdan yasak: yayın android.yml workflow_dispatch (surum girdisi) ile yapılır; notlar docs/surum-notlari/<etiket>.md.
 
 ## Devam noktası
-- v0.1.0 kullanıcıda gerçek yol testi bekliyor. Gelen hata raporuna göre düzeltme.
+- v0.2.0 kullanıcıda gerçek yol testi bekliyor (v0.1.0'da güncelleyici yok; 0.2.0 elle kurulmalı). Hata raporuna göre düzeltme.
