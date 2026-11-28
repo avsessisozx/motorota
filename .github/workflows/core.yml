@@ -1,0 +1,166 @@
+name: Rust çekirdek
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [isci/core]
+    paths:
+      - "core/**"
+      - ".github/workflows/core.yml"
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: fmt + clippy + test + Valhalla entegrasyon
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VIMG: ghcr.io/valhalla/valhalla:latest
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
+      - name: Biçim (fmt)
+        working-directory: core
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: core
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Birim testleri
+        working-directory: core
+        run: cargo test
+
+      # Anahtar ve yollar veri-testi.yml ile aynı: main'de önbellek varsa o kullanılır.
+      - name: Rota dosyaları önbelleği
+        id: onbellek
+        uses: actions/cache@v4
+        with:
+          path: |
+            w/tiles
+            w/admins.sqlite
+            w/veri.json
+            w/rapor-veri.md
+          key: tiles-v1-${{ hashFiles('veri/yol-silme.txt', 'scripts/veri_hazirla.py') }}
+
+      - name: Disk yeri aç
+        if: steps.onbellek.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Valhalla imajı
+        run: docker pull -q "$VIMG"
+
+      - name: Rota dosyalarını üret (önbellek yoksa)
+        if: steps.onbellek.outputs.cache-hit != 'true'
+        run: |
+          pip install osmium==4.3.2
+          mkdir -p w
+          curl -L --fail --retry 3 -o w/turkey.osm.pbf https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+          python3 scripts/veri_hazirla.py w/turkey.osm.pbf w/motorota.osm.pbf veri/yol-silme.txt w
+          V="docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w"
+          $V --entrypoint valhalla_build_config "$VIMG" \
+            --mjolnir-tile-dir /w/tiles --mjolnir-tile-extract /w/yok.tar --mjolnir-admin /w/admins.sqlite \
+            > w/valhalla.json
+          $V --entrypoint valhalla_build_admins "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
+          $V --entrypoint valhalla_build_tiles "$VIMG" -c /w/valhalla.json /w/motorota.osm.pbf
+          rm -f w/*.pbf
+
+      - name: Valhalla sunucusu
+        run: |
+          mkdir -p w
+          docker run --rm -u $(id -u):$(id -g) -v $PWD/w:/w --entrypoint valhalla_build_config "$VIMG" \
+            --mjolnir-tile-dir /w/tiles \
+            --mjolnir-tile-extract /w/yok.tar \
+            --mjolnir-admin /w/admins.sqlite \
+            --service-limits-motorcycle-max-distance 2000000 \
+            --service-limits-max-exclude-polygons-length 200000 \
+            --service-limits-max-alternates 3 > w/valhalla.json
+          docker run -d --name tam -p 8002:8002 -v $PWD/w:/w --entrypoint valhalla_service "$VIMG" /w/valhalla.json 2
+          for i in $(seq 1 60); do curl -sf http://localhost:8002/status >/dev/null && echo "hazır" && exit 0; sleep 5; done
+          docker logs tam | tail -20; exit 1
+
+      - name: Entegrasyon testi (gerçek Valhalla)
+        working-directory: core
+        env:
+          VALHALLA_URL: http://localhost:8002
+          RAPOR_DOSYASI: ${{ github.workspace }}/w/rapor-core.md
+        run: cargo test --test entegrasyon -- --nocapture
+
+      - name: Rapor
+        if: always()
+        run: |
+          cat w/rapor-core.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "rapor yok" >> "$GITHUB_STEP_SUMMARY"
+          docker logs tam 2>&1 | grep -iE "error" | tail -10 || true
+
+      - name: Raporu sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapor-core
+          path: w/rapor-core.md
+          if-no-files-found: ignore
+
+  android:
+    name: Android derlemesi (3 ABI) + Kotlin bağlantıları
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          key: android
+
+      - name: cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Derle
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:?NDK yok}"
+          echo "NDK: $ANDROID_NDK_HOME"
+          bash core/derle-android.sh "$PWD/cikti/jniLibs" "$PWD/cikti/kotlin"
+
+      - name: Çıktıyı denetle
+        run: |
+          set -e
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            f="cikti/jniLibs/$abi/libmotorota_core.so"
+            test -s "$f" || { echo "$f yok"; exit 1; }
+            ls -l "$f"
+          done
+          K=$(find cikti/kotlin -name '*.kt' | head -1)
+          test -n "$K" || { echo "Kotlin dosyası yok"; exit 1; }
+          echo "$K"
+          for f in rotaPlanla bolgedeMi yolTamponu ara surum; do
+            grep -q "fun \`$f\`" "$K" || { echo "$f Kotlin'de yok"; exit 1; }
+          done
+          grep -q "package com.avsessisozx.motorota.core" "$K"
+          { echo "## Android çıktısı"; echo '```'; ls -l cikti/jniLibs/*/; find cikti/kotlin -name '*.kt'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motorota-core-android
+          path: cikti/
