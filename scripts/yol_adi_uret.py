@@ -9,6 +9,8 @@ Yöntem docs/ARAYUZ.md "(0.3.0) Yol adıyla silme" ve scripts/test_yol_adi.py (C
 - Kapsam: highway = motorway/trunk/primary/secondary (link'ler hariç), ref/int_ref ya da name taşıyan.
 - Grup: numaralı yollarda her numara (tire/boşluksuz, katlanmış: "d100") + il; numarasızlarda katlanmış
   ad + il. Numarasız parça, aynı ildeki bir numaralı grubun en sık adını taşıyorsa o gruba katılır.
+- uzunluk_km: tek yönlü parçalar (oneway=yes, motorway) yarım sayılır; bölünmüş yolun iki yönü
+  toplamda bir kez sayılmış olur.
 - Noktalar: yol üstünde her 100 m (ilki 50 m'de), kavşak düğümlerine (iki ya da daha çok yolun
   paylaştığı düğüm) 60 m'den yakın noktalar atlanır; her noktada parçanın Valhalla yol sınıfı.
 """
@@ -91,7 +93,12 @@ class Topla(osmium.SimpleHandler):
             dugumler = [(n.ref, n.location.lat, n.location.lon) for n in w.nodes]
         except Exception:
             return
-        self.yollar.append({"id": w.id, "sinif": hw, "refler": refler, "ad": ad, "dugumler": dugumler})
+        ow = w.tags.get("oneway", "")
+        # tek yönlü parça (bölünmüş yolun bir yönü): gösterilen uzunlukta yarım sayılır.
+        # OSM kuralı: motorway etiketsizse de tek yönlüdür.
+        tek_yon = ow in ("yes", "1", "true", "-1") or (hw == "motorway" and ow not in ("no", "0", "false"))
+        self.yollar.append({"id": w.id, "sinif": hw, "refler": refler, "ad": ad, "dugumler": dugumler,
+                            "kat": 0.5 if tek_yon else 1.0})
 
     def area(self, a):
         if a.tags.get("boundary") != "administrative" or a.tags.get("admin_level") != "4":
@@ -214,7 +221,7 @@ def main():
         nokta = yasak_noktalar(yollar, d.say)
         if not nokta:
             continue
-        uz = sum(mesafe((a1, o1), (a2, o2)) for y in yollar
+        uz = sum(y["kat"] * mesafe((a1, o1), (a2, o2)) for y in yollar
                  for (_, a1, o1), (_, a2, o2) in zip(y["dugumler"], y["dugumler"][1:])) / 1000
         if (anahtar, il) in numarali:
             yazimlar = Counter(r for y in yollar for r in y["refler"] if numara_anahtari(r) == anahtar)
