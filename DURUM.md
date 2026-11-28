@@ -1,7 +1,7 @@
 # DURUM – MotoRota
 
 ## Sürüm
-- Henüz sürüm yok. Tarih: 2026-11-28
+- v0.1.0 – 2026-11-28 – APK release (Android CI run 46139683429, emülatör testleri 11/11). Veri: veri-2026-11-28 (Türkiye), veri-test (İstanbul).
 
 ## Kararlar
 - Android, motosiklet odaklı, internetsiz.
@@ -38,10 +38,23 @@
 - İlk sürüm eksiksiz: motosiklet ayarları, virajlı mod, kalıcı silme + yasak bölge + uygulamadan anında silme, şerit oku (veri olan yerde), adres arama, Türkçe sesli yönlendirme, Rahatsız Etmeyin, ekran açık, bildirim okuma/gizleme, tüm Türkiye internetsiz, hata raporu.
 - OsmAnd ekstraları (hız sınırı, kamera, GPX, benzinlik, gece teması, favoriler) kullanıcı istemedikçe yok.
 
-## Açık sorular
-- Virajlı yol motor seviyesinde değil, aday seçimiyle (bilinen sınır).
-- İlk commit mesajında oturum linki kaldı (force push izni yoktu).
+## v0.1.0 doğrulanan (CI/emülatör API 31)
+- Yerel PMTiles harita çizimi, Taksim→Levent bölgeye 0 m, Nişantaşı onay diyaloğu, 60 sn simüle navigasyon + Türkçe TTS + DND aç/kapa, arama, hata raporu, bölge çizme/yol silme, ayar kalıcılığı, veri sha256.
+- Rust çekirdek: core.yml gerçek Valhalla entegrasyon testi (isci/core run 46111129755).
+
+## v0.1.0 doğrulanmayan
+- Gerçek telefonda: 1.9 GB indirme/devam, GPS sürüş, Realme 7 Pro performansı, DND sırasında gelen arama, "Sesli oku" bildirim akışı, şerit gösterimi.
+- Valhalla tile 3.9.3 (docker latest) vs telefon kütüphanesi 3.9.2: emülatörde veri-test ile çalıştı.
+
+## Bilinen eksikler
+- İstanbul ana yollarında turn:lanes %1.6 → şerit oku nadiren çıkar (veri eksiği).
+- Arama: ı/i katlaması yok ("nisantasi" Nişantaşı'nı bulmaz; arama.sqlite yeniden üretilmeli); çekirdek sıralaması yakınlığı öne alıyor ("kadıköy" ilk sonuç sokak).
+- Yol silmede ad çoğu zaman "Adsız yol".
+- APK ~98 MB (Valhalla kütüphanesi).
+- Çekirdek kararları (onaylandı): başlangıç bölgedeyse onaysız çıkış + uyarı; iki parçalı rotada virajlı mod yok; aday giriş 24 ile sınırlı.
+- Android'de Valhalla exclude polygon sınırları 5000 km / 200k köşeye yükseltildi.
+- İlk commit mesajında oturum linki kaldı (force push izni yok).
+- Release oluşturma oturumdan yasak: yayın android.yml workflow_dispatch (surum girdisi) ile yapılır; notlar docs/surum-notlari/<etiket>.md.
 
 ## Devam noktası
-- main'de Rust çekirdek iskeleti (core/) ve sözleşme (docs/ARAYUZ.md) var.
-- 3 işçi: isci/veri, isci/core, isci/android dalları. Yönetici birleştirir.
+- v0.1.0 kullanıcıda gerçek yol testi bekliyor. Gelen hata raporuna göre düzeltme.
