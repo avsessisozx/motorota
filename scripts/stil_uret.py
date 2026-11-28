@@ -183,6 +183,11 @@ def main():
             paint["text-color"] = "#f3e3cc" if koyu else "#3b2f25"
             paint["text-halo-color"] = "#14161a" if koyu else "#ffffff"
             paint["text-halo-width"] = 1.5
+        if koyu and lid.startswith("highway-shield"):
+            # yol numarası tabelaları (açık renkli simge): yazı koyu kalsın, hale yok
+            paint["text-color"] = "#1a1a1a"
+            paint.pop("text-halo-color", None)
+            paint.pop("text-halo-width", None)
         if koyu and lid.startswith("place-"):
             paint["text-color"] = "#ffd9a8" if lid.startswith("place-city") else "#e6e6e6"
         katmanlar.append(l)
