@@ -10,6 +10,7 @@ import os
 import sys
 
 DOSYALAR = ("rota.tar", "harita.pmtiles", "arama.sqlite")
+EK_DOSYALAR = tuple("istanbul-" + d for d in DOSYALAR)  # sadece Türkiye paketlerinde
 SINIR = 2 * 1024 ** 3  # GitHub Release dosya sınırı
 
 
@@ -29,8 +30,10 @@ def main():
     for ek in sys.argv[3:]:
         k, v = ek.split("=", 1)
         paket[k] = v
-    for ad in DOSYALAR:
+    for ad in DOSYALAR + EK_DOSYALAR:
         yol = os.path.join(klasor, ad)
+        if ad in EK_DOSYALAR and not os.path.exists(yol):
+            continue
         boyut = os.path.getsize(yol)
         if boyut >= SINIR:
             sys.exit(f"{ad} 2 GB sınırını aşıyor: {boyut}")

@@ -7,11 +7,11 @@ Girdi tüm Türkiye ya da bir kesit olabilir. Hız için önce osmium-tool ile s
 dosya verilmesi önerilir (bkz. veri-paket.yml).
 
 Şema docs/ARAYUZ.md ile aynıdır. yer_fts dış içerikli (content='yer') bir FTS5 tablosudur;
-dizine Türkçe küçük harfe çevrilmiş metin yazılır (İ→i, I→ı), yer tablosunda ise
-görüntülenecek asıl yazım durur. Bu yüzden yer_fts üzerinde 'rebuild' ÇALIŞTIRILMAMALI.
-Sorgu da aynı şekilde Türkçe küçük harfe çevrilip MATCH ile aranır, sonuç yer tablosundan
+dizine katlanmış metin yazılır (Türkçe küçük harf, sonra ı→i, ş→s, ç→c, ğ→g, ö→o, ü→u,
+â/î/û→a/i/u), yer tablosunda ise görüntülenecek asıl yazım durur. Bu yüzden yer_fts üzerinde 'rebuild' ÇALIŞTIRILMAMALI.
+Sorgu da aynı şekilde katlanıp MATCH ile aranır, sonuç yer tablosundan
 okunur:  SELECT yer.* FROM yer_fts JOIN yer ON yer.id = yer_fts.rowid
-         WHERE yer_fts MATCH '"kadıköy"*' ORDER BY yer.onem DESC
+         WHERE yer_fts MATCH '"kadikoy"*' ORDER BY yer.onem DESC
 """
 import os
 import sqlite3
@@ -50,6 +50,15 @@ ADMIN = {"4": "il", "6": "ilce", "8": "mahalle", "9": "mahalle", "10": "mahalle"
 
 def tr_kucuk(s):
     return (s or "").replace("İ", "i").replace("I", "ı").lower()
+
+
+KATLAMA = str.maketrans({"ı": "i", "ş": "s", "ç": "c", "ğ": "g", "ö": "o", "ü": "u",
+                         "â": "a", "î": "i", "û": "u"})
+
+
+def katla(s):
+    """FTS dizin metni (ARAYUZ.md): Türkçe küçük harf, sonra ı→i, ş→s, ç→c, ğ→g, ö→o, ü→u, â/î/û."""
+    return tr_kucuk(s).translate(KATLAMA)
 
 
 def kok_ad(s):
@@ -351,7 +360,7 @@ def main():
     for n, s in enumerate(sira, 1):
         ad, tur, r_il, r_ilce, r_mah, lat, lon, onem = s[:8]
         yaz.append((n, ad, tur, r_il, r_ilce, r_mah, round(lat, 6), round(lon, 6), onem))
-        fts.append((n, tr_kucuk(ad), tr_kucuk(r_il), tr_kucuk(r_ilce), tr_kucuk(r_mah)))
+        fts.append((n, katla(ad), katla(r_il), katla(r_ilce), katla(r_mah)))
         say[tur] = say.get(tur, 0) + 1
     db.executemany("INSERT INTO yer VALUES (?,?,?,?,?,?,?,?,?)", yaz)
     db.executemany("INSERT INTO yer_fts(rowid, ad, il, ilce, mahalle) VALUES (?,?,?,?,?)", fts)
