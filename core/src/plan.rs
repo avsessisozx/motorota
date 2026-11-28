@@ -4,7 +4,9 @@ use crate::cografya::{bolge_ici_m, konum_mesafe, mesafe_m, Bolgeler, DERECE_M};
 use crate::istek::{istek, IstekSecenek, Varyant};
 use crate::osrm::{birlestir, cevap_oku, OsrmRota};
 use crate::viraj;
-use crate::{Konum, PlanHatasi, RotaAyarlari, RotaMotoru, RotaPlani, VirajModu, YasakBolge};
+use crate::{
+    Konum, PlanHatasi, RotaAyarlari, RotaMotoru, RotaPlani, VirajModu, YasakBolge, YasakNokta,
+};
 
 /// Aday giriş noktası sınırın bu kadar dışında.
 pub const DISARI_M: f64 = 250.0;
@@ -48,6 +50,8 @@ pub struct Planlayici<'a> {
     pub ayar: &'a RotaAyarlari,
     pub bolgeler: &'a [YasakBolge],
     pub b: Bolgeler<'a>,
+    /// (0.3.0) Silinen yolların noktaları (tüm isteklere eklenir).
+    pub noktalar: &'a [YasakNokta],
     pub cagri_sayisi: usize,
 }
 
@@ -66,8 +70,15 @@ impl<'a> Planlayici<'a> {
             ayar,
             bolgeler,
             b: Bolgeler::yeni(bolgeler),
+            noktalar: &[],
             cagri_sayisi: 0,
         }
+    }
+
+    /// Silinen yol noktalarını ekler (her istekte exclude_locations).
+    pub fn noktalarla(mut self, noktalar: &'a [YasakNokta]) -> Self {
+        self.noktalar = noktalar;
+        self
     }
 
     /// Tek istek; tüm rotaları (ana + alternatif) ölçerek döndürür.
@@ -83,6 +94,7 @@ impl<'a> Planlayici<'a> {
             self.ayar,
             &IstekSecenek {
                 yasak: if yasakli { Some(self.bolgeler) } else { None },
+                noktalar: self.noktalar,
                 varyant,
                 alternatif,
             },

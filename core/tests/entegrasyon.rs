@@ -208,6 +208,7 @@ fn gercek_valhalla_senaryolari() {
             kv.clone(),
             ayar(VirajModu::Kapali),
             vec![],
+            vec![],
             false,
         );
         let (s_ic, s_km) = match &serbest {
@@ -225,6 +226,7 @@ fn gercek_valhalla_senaryolari() {
             kv.clone(),
             ayar(VirajModu::Kapali),
             b.clone(),
+            vec![],
             false,
         ) {
             Ok(p) => {
@@ -258,6 +260,7 @@ fn gercek_valhalla_senaryolari() {
             kv.clone(),
             ayar(VirajModu::Kapali),
             b.clone(),
+            vec![],
             true,
         );
         let cagri = sayac.load(Ordering::Relaxed);
@@ -344,7 +347,15 @@ fn gercek_valhalla_senaryolari() {
             },
         ),
     ] {
-        match rota_planla(motor(&url), n("Kadıköy"), n("Şile"), ay, b.clone(), false) {
+        match rota_planla(
+            motor(&url),
+            n("Kadıköy"),
+            n("Şile"),
+            ay,
+            b.clone(),
+            vec![],
+            false,
+        ) {
             Ok(p) => writeln!(rapor, "\n- Ayar {ad}: Kadıköy → Şile {:.1} km", km(&p)).unwrap(),
             Err(e) => hatalar.push(format!("ayar {ad}: {e}")),
         }
@@ -379,6 +390,7 @@ fn gercek_valhalla_senaryolari() {
                 n(v),
                 ayar(mod_.clone()),
                 b.clone(),
+                vec![],
                 false,
             ) {
                 Ok(p) => p,
