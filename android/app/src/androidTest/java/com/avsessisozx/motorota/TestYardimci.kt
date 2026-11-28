@@ -53,7 +53,13 @@ object TestYardimci {
         kabuk("cmd notification allow_dnd ${ctx.packageName}")
     }
 
-    fun ekranGoruntusu(ad: String): Bitmap? {
+    /**
+     * Compose test kuralı yeniden çizimi kendi saatiyle yönetir; Thread.sleep sırasında ekran
+     * güncellenmez. Ekran görüntüsünden önce [esitle] ile kural saati ilerletilir.
+     */
+    fun ekranGoruntusu(ad: String, esitle: (() -> Unit)? = null): Bitmap? {
+        esitle?.let { runCatching { it() }.onFailure { e -> Gunluk.w("Test", "eşitleme", e) } }
+        Thread.sleep(300)
         val bmp = ins.uiAutomation.takeScreenshot() ?: return null
         val klasor = File(ctx.getExternalFilesDir(null), "ekran").also { it.mkdirs() }
         FileOutputStream(File(klasor, "$ad.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) }

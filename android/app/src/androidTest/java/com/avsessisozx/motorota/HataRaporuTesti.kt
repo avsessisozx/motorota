@@ -34,7 +34,7 @@ class HataRaporuTesti {
         kural.waitUntil(10_000) { kural.onAllNodes(androidx.compose.ui.test.hasTestTag("rapor-metni")).fetchSemanticsNodes().isNotEmpty() }
         kural.onNodeWithTag("kopyala").performClick()
         kural.waitForIdle()
-        TestYardimci.ekranGoruntusu("f-hata-raporu")
+        TestYardimci.ekranGoruntusu("f-hata-raporu") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
         var pano = ""
         kural.runOnUiThread {
             pano = kural.activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString() ?: ""

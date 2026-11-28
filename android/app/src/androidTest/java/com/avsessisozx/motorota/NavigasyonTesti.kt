@@ -67,7 +67,7 @@ class NavigasyonTesti {
         kural.runOnUiThread { vm.yolculuguBaslat(simulasyon = true, plan = s, hedefAdi = "Levent") }
         assertTrue("Navigasyon başlamadı", TestYardimci.bekle(15_000) { vm.navigationUiState.value.isNavigating() })
         Thread.sleep(5000)
-        TestYardimci.ekranGoruntusu("d-navigasyon-5sn")
+        TestYardimci.ekranGoruntusu("d-navigasyon-5sn") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
         assertEquals("Rahatsız Etmeyin açılmadı", NotificationManager.INTERRUPTION_FILTER_PRIORITY, nm.currentInterruptionFilter)
         val ilk = vm.navigationUiState.value.progress?.distanceRemaining
         val bitis = System.currentTimeMillis() + 55_000
@@ -77,7 +77,7 @@ class NavigasyonTesti {
             val ts = app.ferrostar.state.value.tripState
             assertTrue("Navigasyon durdu: $ts", ts is TripState.Navigating || ts is TripState.Complete)
         }
-        TestYardimci.ekranGoruntusu("d-navigasyon-60sn")
+        TestYardimci.ekranGoruntusu("d-navigasyon-60sn") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
         val son = vm.navigationUiState.value.progress?.distanceRemaining
         Gunluk.i("Test", "Kalan mesafe: $ilk → $son, talimat=${app.ses.talimatSayisi}, son='${app.ses.sonTalimat}', tts=${app.ses.durum.value}")
         assertTrue("Simülasyon ilerlemedi ($ilk → $son)", ilk != null && son != null && son < ilk - 100)

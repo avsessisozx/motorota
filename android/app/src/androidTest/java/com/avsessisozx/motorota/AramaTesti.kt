@@ -33,6 +33,6 @@ class AramaTesti {
         kural.waitUntil(20_000) { kural.onAllNodes(hasTestTag("arama")).fetchSemanticsNodes().isNotEmpty() }
         kural.onNodeWithTag("arama").performTextInput("kadıköy")
         kural.waitUntil(20_000) { kural.onAllNodes(hasTestTag("sonuclar")).fetchSemanticsNodes().isNotEmpty() }
-        TestYardimci.ekranGoruntusu("e-arama-kadikoy")
+        TestYardimci.ekranGoruntusu("e-arama-kadikoy") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
     }
 }

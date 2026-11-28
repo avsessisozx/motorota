@@ -44,8 +44,8 @@ class RotaTesti {
         // Ekranda önizleme
         kural.runOnUiThread { app.viewModel.hedefSec(TestYardimci.LEVENT, "Levent", TestYardimci.TAKSIM) }
         assertTrue(TestYardimci.bekle(60_000) { app.viewModel.durum.value.onizleme != null })
-        Thread.sleep(1500)
-        TestYardimci.ekranGoruntusu("b-taksim-levent")
+        kural.waitUntil(20_000) { kural.onAllNodes(androidx.compose.ui.test.hasTestTag("basla")).fetchSemanticsNodes().isNotEmpty() }
+        TestYardimci.ekranGoruntusu("b-taksim-levent") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
     }
 
     /** (c) Varış Nişantaşı (yasak bölge içi) için diyalog çıkıyor; Evet ile izinli rota oluşuyor. */
@@ -55,14 +55,14 @@ class RotaTesti {
         val vm = TestYardimci.app.viewModel
         kural.runOnUiThread { vm.hedefSec(TestYardimci.NISANTASI, "Nişantaşı", TestYardimci.TAKSIM) }
         kural.waitUntil(60_000) { kural.onAllNodes(hasText(YASAK_SORUSU)).fetchSemanticsNodes().isNotEmpty() }
-        TestYardimci.ekranGoruntusu("c-yasak-diyalog")
+        TestYardimci.ekranGoruntusu("c-yasak-diyalog") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
         kural.onNodeWithText("Evet").performClick()
         assertTrue("İzinli rota oluşmadı", TestYardimci.bekle(90_000) { vm.durum.value.onizleme?.izinli == true })
         val s = vm.durum.value.onizleme!!
         Gunluk.i("Test", "Nişantaşı izinli: ${s.rota.distance} m, içeride ${s.plan.yasakIcindeM} m, uyarı=${s.plan.uyari}")
         assertTrue("Yolculuk izni sadece bu yolculuk için olmalı", !TestYardimci.app.planlayici.yolculukIzni)
-        Thread.sleep(1500)
-        TestYardimci.ekranGoruntusu("c-izinli-rota")
+        kural.waitUntil(20_000) { kural.onAllNodes(androidx.compose.ui.test.hasTestTag("basla")).fetchSemanticsNodes().isNotEmpty() }
+        TestYardimci.ekranGoruntusu("c-izinli-rota") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
         kural.runOnUiThread { vm.onizlemeKapat() }
     }
 }

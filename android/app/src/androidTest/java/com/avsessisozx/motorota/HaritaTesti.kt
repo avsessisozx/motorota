@@ -50,7 +50,7 @@ class HaritaTesti {
                 tamam
             }
         Thread.sleep(2000)
-        val bmp = TestYardimci.ekranGoruntusu("a-harita")
+        val bmp = TestYardimci.ekranGoruntusu("a-harita") { kural.mainClock.advanceTimeBy(500); kural.waitForIdle() }
         Gunluk.i("Test", "Harita: stil=${HaritaStili.kaynak}, özellik=$ozellikSayisi, yol=$yolSayisi")
         assertTrue("Haritada yerel PMTiles'tan yol çizilmedi (özellik=$ozellikSayisi)", bulundu)
         assertTrue("Ekran görüntüsü alınamadı", bmp != null)
