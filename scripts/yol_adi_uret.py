@@ -43,6 +43,8 @@ CREATE VIRTUAL TABLE silinebilir_yol_fts USING fts5(anahtar, ad, ref, content='s
 ANA = {"motorway", "trunk", "primary", "secondary"}
 YAYA = {"footway", "path", "cycleway", "steps", "pedestrian"}
 TAKMA = {"d100": "E5", "o1": "TEM", "o2": "TEM", "o3": "TEM", "o4": "TEM", "o7": "Kuzey Marmara"}
+GECERLI_NUMARA = re.compile(r"[a-z]{1,3}\d{1,4}[a-z]?")
+ULUSAL = ("d", "o")  # Türkiye devlet yolu / otoyol: gösterimde yol adı da yazılır
 ADIM_M = 100
 KAVSAK_M = 60
 SADELESTIR_DERECE = 5 / 111000.0
@@ -177,6 +179,8 @@ def main():
     numarali = set()
     adsiz_bekleyen = []
     for i, y in enumerate(t.yollar):
+        # sadece "harf(ler) + rakam" biçimli numaralar (d100, o7, e80, ah1); "5", "AH" gibi bozuk yazımlar atılır
+        y["refler"] = [r for r in y["refler"] if GECERLI_NUMARA.fullmatch(numara_anahtari(r))]
         if y["refler"]:
             for r in dict.fromkeys(numara_anahtari(r) for r in y["refler"]):
                 gruplar[(r, il_of[i])].append(i)
@@ -221,7 +225,7 @@ def main():
                 ad = f"Kuzey Marmara Otoyolu ({gos})"
             elif anahtar in TAKMA:
                 ad = f"{gos} ({TAKMA[anahtar]})"
-            elif adlar:
+            elif adlar and anahtar.startswith(ULUSAL) and anahtar[1:2].isdigit():
                 ad = f"{gos} ({adlar.most_common(1)[0][0]})"
             else:
                 ad = gos

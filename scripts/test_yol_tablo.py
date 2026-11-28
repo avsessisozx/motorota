@@ -69,16 +69,15 @@ def main():
     r += ["", "### Arama", "", "| Sorgu | MATCH | İlk sonuçlar (anahtar · ad · il · nokta) | Sonuç |", "|---|---|---|---|"]
     for q, bek in SORGULAR:
         rows = db.execute(
-            "SELECT s.anahtar, s.ad, s.il, json_array_length(s.noktalar) FROM silinebilir_yol_fts f "
-            "JOIN silinebilir_yol s ON s.id = f.rowid WHERE silinebilir_yol_fts MATCH ? "
-            "ORDER BY s.anahtar, s.uzunluk_km DESC LIMIT 8", (fts(q),)).fetchall()
+            "SELECT s.anahtar, s.ad, s.il, json_array_length(s.noktalar), s.uzunluk_km FROM silinebilir_yol_fts f "
+            "JOIN silinebilir_yol s ON s.id = f.rowid WHERE silinebilir_yol_fts MATCH ?", (fts(q),)).fetchall()
+        # Sıralama Rust'un işi; burada beklenen numaranın sonuçlarda olması denetlenir
         bulunan = {x[0] for x in rows}
-        ok = bek <= bulunan and all(x[0] in bek or x[0] in ("o1", "o2") for x in rows[:3])
-        if q == "tem":
-            ok = bek <= bulunan
+        ok = bek <= bulunan
         hata += not ok
-        ilk = "<br>".join(f"{a} · {b} · {c} · {d}" for a, b, c, d in rows[:5])
-        r.append(f"| `{q}` | `{fts(q)}` | {ilk} | {'✔' if ok else 'BAŞARISIZ'} |")
+        rows.sort(key=lambda x: (x[0] not in bek, x[0], -x[4]))
+        ilk = "<br>".join(f"{a} · {b} · {c} · {d}" for a, b, c, d, _ in rows[:4])
+        r.append(f"| `{q}` | `{fts(q)}` | {ilk} (toplam {len(rows)}) | {'✔' if ok else 'BAŞARISIZ'} |")
 
     r += ["", "### Nokta sayıları (bu veritabanındaki tüm iller)", "", "| Yol | Satır (il) | Nokta | Prototip | Sonuç |", "|---|---|---|---|---|"]
     for ad, (anahtarlar, bek) in BEKLENEN.items():
