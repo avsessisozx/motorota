@@ -30,9 +30,9 @@ val cekirdekKontrol by tasks.registering {
 
 tasks.named("preBuild") { dependsOn(veriVarliklari, cekirdekKontrol) }
 
-// versionCode her CI çalışmasında artar (güncellemeler üst üste kurulur); 0.2.0 için en az 200.
-val surumKodu = 200 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-val surumAdi = "0.2.0"
+// versionCode her CI çalışmasında artar (güncellemeler üst üste kurulur); 0.3.0 için en az 300.
+val surumKodu = 300 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+val surumAdi = "0.3.0"
 
 android {
     namespace = "com.avsessisozx.motorota"

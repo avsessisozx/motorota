@@ -37,6 +37,8 @@ class ValhallaMotoru(private val context: Context, private val tarYolu: File) : 
                 limitler.copy(
                     maxExcludePolygonsLength = 5_000_000,
                     maxExcludePolygonsVertices = 200_000,
+                    // 0.3.0: adıyla silinen yolların noktaları exclude_locations olarak gider
+                    maxExcludeLocations = 250_000,
                 )
         )
     }

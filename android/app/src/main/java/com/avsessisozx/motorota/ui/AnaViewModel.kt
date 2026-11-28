@@ -59,7 +59,17 @@ data class EkranDurumu(
     val silinecekYol: SilinecekYol? = null,
     val dndIzniGerekli: Boolean = false,
     val yolAdiAraniyor: Boolean = false,
+    val yolOnizleme: YolOnizleme? = null,
 )
+
+/** "Yol adıyla sil" önizlemesi: seçilen satırlar (bir il ya da aynı numaranın tüm illeri). */
+data class YolOnizleme(
+    val baslik: String,
+    val yollar: List<com.avsessisozx.motorota.core.SilinebilirYol>,
+    val cizgiler: List<List<Konum>>,
+) {
+    val km: Double get() = yollar.sumOf { it.uzunlukKm }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnaViewModel(private val app: MotoRota) :
@@ -88,6 +98,7 @@ class AnaViewModel(private val app: MotoRota) :
     /** Açılışta: uygulama güncellemesi (günde bir) ve yeni harita sürümü. İnternet yoksa sessiz. */
     fun denetimleriYap() {
         viewModelScope.launch(Dispatchers.IO) {
+            runCatching { app.silinenYollar.hazirla() }
             _guncelleme.value = Guncelleyici.kontrolEt(app)
             haritaDenetimi()
         }
@@ -311,6 +322,87 @@ class AnaViewModel(private val app: MotoRota) :
     fun aramaTemizle() {
         aramaIsi?.cancel()
         _sonuclar.value = emptyList()
+    }
+
+    // ---------- Yol adıyla silme (0.3.0) ----------
+
+    private val _yolSonuclari = MutableStateFlow<List<com.avsessisozx.motorota.core.SilinebilirYol>>(emptyList())
+    val yolSonuclari: StateFlow<List<com.avsessisozx.motorota.core.SilinebilirYol>> = _yolSonuclari.asStateFlow()
+    private var yolAramaIsi: Job? = null
+
+    fun yolAra(metin: String) {
+        yolAramaIsi?.cancel()
+        if (metin.isBlank()) {
+            _yolSonuclari.value = emptyList()
+            return
+        }
+        yolAramaIsi =
+            viewModelScope.launch {
+                delay(200)
+                val db = VeriYoneticisi.dosya(app, "arama.sqlite").absolutePath
+                _yolSonuclari.value =
+                    withContext(Dispatchers.IO) {
+                        runCatching { com.avsessisozx.motorota.core.silinebilirYolAra(db, metin.trim(), 60u) }
+                            .onFailure { Gunluk.e(ETIKET, "Yol araması", it) }
+                            .getOrDefault(emptyList())
+                    }
+            }
+    }
+
+    /** Seçilen yolları haritada kırmızı çizgiyle gösterir (silmeden önce). */
+    fun yolOnizle(yollar: List<com.avsessisozx.motorota.core.SilinebilirYol>, baslik: String) {
+        viewModelScope.launch {
+            val db = VeriYoneticisi.dosya(app, "arama.sqlite").absolutePath
+            val cizgiler =
+                withContext(Dispatchers.IO) {
+                    runCatching { com.avsessisozx.motorota.core.yolCizgileri(db, yollar.map { it.id }) }
+                        .onFailure { Gunluk.e(ETIKET, "Yol çizgileri", it) }
+                        .getOrDefault(emptyList())
+                }
+            _durum.update { it.copy(yolOnizleme = YolOnizleme(baslik, yollar, cizgiler), onizleme = null, hedef = null) }
+        }
+    }
+
+    fun yolOnizlemeKapat() = _durum.update { it.copy(yolOnizleme = null) }
+
+    /** Önizlenen yolları tamamen siler (rotalara yasak noktalar olarak girer). */
+    fun yolOnizlemeSil(bitti: () -> Unit = {}) {
+        val o = _durum.value.yolOnizleme ?: return
+        _durum.update { it.copy(yolOnizleme = null) }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val s = app.silinenYollar
+                s.ekle(
+                    o.yollar.map { y ->
+                        com.avsessisozx.motorota.rota.SilinenYol(
+                            id = y.id,
+                            anahtar = s.anahtar(y.id) ?: y.ref.lowercase().replace("-", "").replace(" ", "").ifEmpty { y.ad },
+                            ad = y.ad,
+                            il = y.il,
+                            uzunlukKm = y.uzunlukKm,
+                            etkin = true,
+                        )
+                    }
+                )
+                s.hazirla()
+            }
+            mesaj("${o.baslik} rotalardan çıkarıldı")
+            bitti()
+        }
+    }
+
+    fun silinenYolEtkinlik(y: com.avsessisozx.motorota.rota.SilinenYol, etkin: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.silinenYollar.etkinlik(y.anahtar, y.il, etkin)
+            app.silinenYollar.hazirla()
+        }
+    }
+
+    fun silinenYolSil(y: com.avsessisozx.motorota.rota.SilinenYol) {
+        viewModelScope.launch(Dispatchers.IO) {
+            app.silinenYollar.sil(y.anahtar, y.il)
+            app.silinenYollar.hazirla()
+        }
     }
 
     // ---------- Yasak bölge düzenleme ----------

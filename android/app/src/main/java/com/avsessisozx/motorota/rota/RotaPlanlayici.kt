@@ -24,6 +24,7 @@ class RotaPlanlayici(
     private val motor: () -> RotaMotoru,
     private val ayarlar: Ayarlar,
     private val bolgeler: BolgeDeposu,
+    private val silinenYollar: SilinenYollar,
 ) {
     /** Sadece kullanıcı bu yolculuk için uyarıyı onayladıysa true. Yolculuk bitince false. */
     @Volatile var yolculukIzni: Boolean = false
@@ -35,23 +36,24 @@ class RotaPlanlayici(
     fun planla(baslangic: Konum, varis: Konum, izin: Boolean): PlanSonucu {
         val t0 = System.currentTimeMillis()
         val bolgeListesi = bolgeler.etkinYasakBolgeler()
+        val noktalar = silinenYollar.yasakNoktalar()
         Gunluk.i(
             ETIKET,
-            "Rota: ${yuvarla(baslangic)} → ${yuvarla(varis)}, izin=$izin, bölge=${bolgeListesi.size}",
+            "Rota: ${yuvarla(baslangic)} → ${yuvarla(varis)}, izin=$izin, bölge=${bolgeListesi.size}, yasak nokta=${noktalar.size}",
         )
         val plan =
             try {
-                rotaPlanla(motor(), baslangic, varis, ayarlar.rota.value, bolgeListesi, izin)
+                rotaPlanla(motor(), baslangic, varis, ayarlar.rota.value, bolgeListesi, noktalar, izin)
             } catch (e: PlanHatasi) {
                 Gunluk.w(ETIKET, "Plan hatası: ${e.javaClass.simpleName} ${e.message}")
                 throw e
             }
-        val noktalar = plan.araNoktalar.ifEmpty { listOf(baslangic, varis) }
+        val duraklar = plan.araNoktalar.ifEmpty { listOf(baslangic, varis) }
         val waypoints =
-            noktalar.mapIndexed { i, k ->
+            duraklar.mapIndexed { i, k ->
                 Waypoint(
                     coordinate = GeographicCoordinate(k.lat, k.lon),
-                    kind = if (i == 0 || i == noktalar.lastIndex) WaypointKind.BREAK else WaypointKind.VIA,
+                    kind = if (i == 0 || i == duraklar.lastIndex) WaypointKind.BREAK else WaypointKind.VIA,
                     properties = null,
                 )
             }

@@ -28,6 +28,12 @@ jobs:
 
       - name: Kaynak bilgisi
         run: |
+          # Geçiş dönemi: main'deki çekirdekte 0.3.0 API'si yoksa isci/core'dan alınır (core/ bu dalda değiştirilmez).
+          if ! grep -q "fn yol_noktalari" core/src/lib.rs && git fetch -q --depth=1 origin isci/core 2>/dev/null \
+             && git show FETCH_HEAD:core/src/lib.rs | grep -q "fn yol_noktalari"; then
+            git checkout FETCH_HEAD -- core && git reset -q
+            echo "core/: isci/core $(git rev-parse --short FETCH_HEAD) (0.3.0 API)" | tee -a $GITHUB_STEP_SUMMARY
+          fi
           # core/ ve veri/ main'den birleştirilmiş hâliyle kullanılır.
           echo "Derlenen: $(git rev-parse --short HEAD)" | tee -a $GITHUB_STEP_SUMMARY
           [ -d veri/stil ] && echo "veri/stil: var" | tee -a $GITHUB_STEP_SUMMARY || echo "veri/stil: yok (yedek stil)" | tee -a $GITHUB_STEP_SUMMARY

@@ -37,6 +37,11 @@ fun cizgiGeoJson(noktalar: List<Konum>): String =
         else emptyList()
     )
 
+fun cizgilerGeoJson(cizgiler: List<List<Konum>>): String =
+    koleksiyon(
+        cizgiler.filter { it.size >= 2 }.map { ozellik(JSONObject().put("type", "LineString").put("coordinates", konumDizisi(it))) }
+    )
+
 fun noktalarGeoJson(noktalar: List<Konum>): String =
     koleksiyon(
         noktalar.map { ozellik(JSONObject().put("type", "Point").put("coordinates", JSONArray().put(it.lon).put(it.lat))) }
@@ -50,7 +55,16 @@ fun MotoRotaKatmanlari(
     cizim: List<Konum>,
     onizleme: List<Konum>?,
     hedef: Konum?,
+    silinenYollar: List<List<Konum>> = emptyList(),
+    yolOnizleme: List<List<Konum>> = emptyList(),
 ) {
+    // Adıyla silinen yollar: soluk kırmızı; silme önizlemesi: koyu kırmızı kalın
+    val silinenKaynak = rememberGeoJsonSource(GeoJsonData.JsonString(cizgilerGeoJson(silinenYollar)))
+    LineLayer(id = "mr-silinen-yol", source = silinenKaynak, color = const(Color(0xFFE53935)), opacity = const(0.45f), width = const(5.dp))
+    val yolOnizKaynak = rememberGeoJsonSource(GeoJsonData.JsonString(cizgilerGeoJson(yolOnizleme)))
+    LineLayer(id = "mr-yol-onizleme-kenar", source = yolOnizKaynak, color = const(Color.White), width = const(10.dp))
+    LineLayer(id = "mr-yol-onizleme", source = yolOnizKaynak, color = const(Color(0xFFD50000)), width = const(6.dp))
+
     val bolgeKaynagi = rememberGeoJsonSource(GeoJsonData.JsonString(bolgelerGeoJson(bolgeler)))
     FillLayer(id = "mr-bolge-dolgu", source = bolgeKaynagi, color = const(Color(0xFFD32F2F)), opacity = const(0.22f))
     LineLayer(id = "mr-bolge-cizgi", source = bolgeKaynagi, color = const(Color(0xFFB71C1C)), width = const(2.dp))

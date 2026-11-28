@@ -261,11 +261,18 @@ fun hizMetni(bps: Double): String =
 // ---------------- Bölgeler ----------------
 
 @Composable
-fun BolgelerEkrani(geri: () -> Unit) {
+fun BolgelerEkrani(geri: () -> Unit, yolSilAc: () -> Unit = {}) {
     val app = MotoRota.uygulama!!
     val liste by app.bolgeler.bolgeler.collectAsState()
     Sayfa("Yasak bölgeler", geri) { m ->
         LazyColumn(m.fillMaxSize().testTag("bolge-listesi")) {
+            item {
+                BuyukButon(
+                    "Yol adıyla sil (TEM, D-100…)", yolSilAc,
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("yol-adiyla-sil"),
+                    Icons.Filled.Delete, ButonTuru.IKINCIL,
+                )
+            }
             item {
                 Text(
                     "Etkin bölgelere rota hiçbir zaman girmez. Varış bölgedeyse rota oluştururken sorulur.",
@@ -293,7 +300,7 @@ fun BolgelerEkrani(geri: () -> Unit) {
 // ---------------- Ayarlar ----------------
 
 @Composable
-fun AyarlarEkrani(geri: () -> Unit, veriAc: () -> Unit, bolgelerAc: () -> Unit, hataAc: () -> Unit) {
+fun AyarlarEkrani(geri: () -> Unit, veriAc: () -> Unit, bolgelerAc: () -> Unit, hataAc: () -> Unit, yolSilAc: () -> Unit = {}) {
     val context = LocalContext.current
     val app = MotoRota.uygulama!!
     val rota by app.ayarlar.rota.collectAsState()
@@ -362,6 +369,7 @@ fun AyarlarEkrani(geri: () -> Unit, veriAc: () -> Unit, bolgelerAc: () -> Unit, 
             Spacer(Modifier.height(12.dp))
             Text("Diğer", style = MaterialTheme.typography.titleMedium)
             BuyukButon("Harita verisi", veriAc, Modifier.fillMaxWidth(), Icons.Filled.Place, ButonTuru.IKINCIL)
+            BuyukButon("Yol adıyla sil", yolSilAc, Modifier.fillMaxWidth().testTag("ayar-yol-sil"), Icons.Filled.Delete, ButonTuru.IKINCIL)
             BuyukButon("Yasak bölgeler", bolgelerAc, Modifier.fillMaxWidth(), Icons.AutoMirrored.Filled.List, ButonTuru.IKINCIL)
             BuyukButon(
                 "Güncellemeleri kontrol et",

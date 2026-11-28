@@ -35,6 +35,8 @@ class MotoRota : Application() {
         private set
     lateinit var bolgeler: BolgeDeposu
         private set
+    lateinit var silinenYollar: com.avsessisozx.motorota.rota.SilinenYollar
+        private set
     lateinit var yolculuk: YolculukModu
         private set
     lateinit var ses: SesliYonlendirme
@@ -47,6 +49,7 @@ class MotoRota : Application() {
         Gunluk.i("Uygulama", "MotoRota ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SURUM}) başladı")
         ayarlar = Ayarlar(this)
         bolgeler = BolgeDeposu(this)
+        silinenYollar = com.avsessisozx.motorota.rota.SilinenYollar(this)
         yolculuk = YolculukModu(this)
         yolculuk.kalintiTemizle()
         ses = SesliYonlendirme(this)
@@ -75,7 +78,7 @@ class MotoRota : Application() {
         NavigationLocationProvider(liveProviding = AndroidLocationProvider(this), simulatedProvider = simulasyon)
     }
 
-    val planlayici by lazy { RotaPlanlayici({ motor() }, ayarlar, bolgeler) }
+    val planlayici by lazy { RotaPlanlayici({ motor() }, ayarlar, bolgeler, silinenYollar) }
 
     val ferrostar: FerrostarCore by lazy {
         val config =

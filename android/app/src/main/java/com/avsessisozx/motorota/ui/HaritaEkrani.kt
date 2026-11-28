@@ -86,6 +86,7 @@ fun HaritaEkrani(vm: AnaViewModel, menuAc: () -> Unit, bolgelerAc: () -> Unit) {
     val durum by vm.durum.collectAsState()
     val ui by vm.navigationUiState.collectAsState()
     val bolgeler by app.bolgeler.bolgeler.collectAsState()
+    val silinenCizgiler by app.silinenYollar.cizgiler.collectAsState()
     val koyu = koyuTemaMi()
     val stil = remember(koyu) { HaritaStili.hazirla(context, koyu) }
     val haritaDurumu = rememberNavigationMapState()
@@ -111,6 +112,12 @@ fun HaritaEkrani(vm: AnaViewModel, menuAc: () -> Unit, bolgelerAc: () -> Unit) {
     LaunchedEffect(onizlemeRota) {
         onizlemeRota?.geometry?.boundingBox()?.let {
             haritaDurumu.showRouteOverview(it, PaddingValues(start = 40.dp, end = 40.dp, top = 140.dp, bottom = 260.dp))
+        }
+    }
+    val yolOniz = durum.yolOnizleme
+    LaunchedEffect(yolOniz) {
+        yolOniz?.cizgiler?.flatten()?.map { uniffi.ferrostar.GeographicCoordinate(it.lat, it.lon) }?.boundingBox()?.let {
+            haritaDurumu.showRouteOverview(it, PaddingValues(start = 40.dp, end = 40.dp, top = 140.dp, bottom = 300.dp))
         }
     }
     if (navigasyonda) KeepScreenOnDisposableEffect()
@@ -149,6 +156,8 @@ fun HaritaEkrani(vm: AnaViewModel, menuAc: () -> Unit, bolgelerAc: () -> Unit) {
                 cizim = durum.cizim,
                 onizleme = durum.onizleme?.rota?.geometry?.map { Konum(it.lat, it.lng) },
                 hedef = durum.hedef?.konum,
+                silinenYollar = silinenCizgiler,
+                yolOnizleme = durum.yolOnizleme?.cizgiler ?: emptyList(),
             )
         }
 
@@ -258,6 +267,22 @@ private fun AltPanel(vm: AnaViewModel, durum: EkranDurumu, bolgelerAc: () -> Uni
                 Text("Yol sil", style = MaterialTheme.typography.titleMedium)
                 Text("Rotalardan çıkarmak istediğiniz yolun üstüne dokunun.")
                 BuyukButon("Bitti", { vm.modSec(HaritaModu.NORMAL) }, Modifier.fillMaxWidth(), Icons.Filled.Check, ButonTuru.IKINCIL)
+            }
+            durum.yolOnizleme != null -> {
+                val o = durum.yolOnizleme
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(o.baslik, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("%.0f km · kırmızı çizgi silinecek".format(o.km), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (o.cizgiler.isEmpty()) Text("Çizgi bulunamadı (veri paketi eski olabilir).", color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BuyukButon("Tamamen sil", { vm.yolOnizlemeSil() }, Modifier.weight(2f).testTag("tamamen-sil"), Icons.Filled.Delete)
+                    BuyukButon("Vazgeç", { vm.yolOnizlemeKapat() }, Modifier.weight(1f), Icons.Filled.Close, ButonTuru.CERCEVE)
+                }
             }
             durum.planlaniyor -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {

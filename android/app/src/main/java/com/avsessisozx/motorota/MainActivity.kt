@@ -32,7 +32,7 @@ import com.avsessisozx.motorota.ui.HataRaporuEkrani
 import com.avsessisozx.motorota.ui.VeriEkrani
 import com.avsessisozx.motorota.veri.VeriYoneticisi
 
-enum class Ekran { HARITA, VERI, BOLGELER, AYARLAR, HATA }
+enum class Ekran { HARITA, VERI, BOLGELER, AYARLAR, HATA, YOL_SIL }
 
 class MainActivity : ComponentActivity() {
     /** Testler ekranı doğrudan değiştirebilsin diye. */
@@ -72,13 +72,16 @@ class MainActivity : ComponentActivity() {
                                 hazir = { ekran = Ekran.HARITA },
                                 geri = if (VeriYoneticisi.hazirMi(this)) ({ ekran = Ekran.HARITA }) else null,
                             )
-                        Ekran.BOLGELER -> BolgelerEkrani(geri = { ekran = Ekran.HARITA })
+                        Ekran.BOLGELER -> BolgelerEkrani(geri = { ekran = Ekran.HARITA }, yolSilAc = { ekran = Ekran.YOL_SIL })
+                        Ekran.YOL_SIL ->
+                            com.avsessisozx.motorota.ui.YolSilEkrani(app.viewModel, geri = { ekran = Ekran.HARITA }, haritayaGit = { ekran = Ekran.HARITA })
                         Ekran.AYARLAR ->
                             AyarlarEkrani(
                                 geri = { ekran = Ekran.HARITA },
                                 veriAc = { ekran = Ekran.VERI },
                                 bolgelerAc = { ekran = Ekran.BOLGELER },
                                 hataAc = { ekran = Ekran.HATA },
+                                yolSilAc = { ekran = Ekran.YOL_SIL },
                             )
                         Ekran.HATA -> HataRaporuEkrani(geri = { ekran = Ekran.AYARLAR })
                     }
