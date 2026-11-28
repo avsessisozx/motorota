@@ -193,21 +193,21 @@ fn yol_adiyla_silme() {
     let senaryolar = [
         (
             "tem",
-            "TEM",
+            "(TEM)",
             k(40.91, 29.30),
             k(40.975, 29.10),
             "Kurtköy → Kozyatağı",
         ),
         (
             "e5",
-            "E5",
+            "(E5)",
             k(40.98, 28.72),
             k(40.98, 28.87),
             "Avcılar → Bakırköy",
         ),
         (
             "kuzey marmara",
-            "Kuzey Marmara",
+            "(O-7)",
             k(41.10, 28.62),
             k(41.18, 28.88),
             "Hadımköy → Göktürk",

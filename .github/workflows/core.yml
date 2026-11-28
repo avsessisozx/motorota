@@ -139,6 +139,7 @@ jobs:
           VALHALLA_URL: http://localhost:8002
           ARAMA_DB: ${{ github.workspace }}/w/arama.sqlite
           RAPOR_DOSYASI: ${{ github.workspace }}/w/rapor-yol.md
+          YOL_GEREKLI: "1"
         run: cargo test --test yol_silme -- --nocapture
 
       - name: Rapor
