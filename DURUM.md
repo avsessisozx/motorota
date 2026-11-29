@@ -1,6 +1,7 @@
 # DURUM – MotoRota
 
 ## Sürüm
+- v0.3.0 – 2026-11-29 – Android run 46283252419, emülatör 19/19. Yol adıyla silme (exclude_locations + yol sınıfı filtresi, silinebilir_yol tabloları), Boğaz uyarısı, uzunluk_km tek yön düzeltmesi. Doğrulanmayan: telefonda hız (tam Türkiye çok noktalı silmeler), gerçek sürüş. Not: motosiklet profili Boğaz köprülerini kullanmıyor gibi (vapur kullanıyor), doğrulanmadı.
 - v0.2.0 – 2026-11-28 – Android run 46165291948, emülatör 17/17. Paket seçimi (İstanbul/Türkiye), temalar, uygulama içi güncelleme, yeni harita kartı, yol adı, arama katlama. Veri aylık cron (her ayın 1i). Doğrulanmayan: gerçek telefonda güncelleme kurulumu, ikon/açılış ekranı görseli, tam Türkiye indirmesi.
 - v0.1.0 – 2026-11-28 – APK release (Android CI run 46139683429, emülatör testleri 11/11). Veri: veri-2026-11-28 (Türkiye), veri-test (İstanbul).
 
@@ -56,4 +57,4 @@
 - Release oluşturma oturumdan yasak: yayın android.yml workflow_dispatch (surum girdisi) ile yapılır; notlar docs/surum-notlari/<etiket>.md.
 
 ## Devam noktası
-- v0.2.0 kullanıcıda gerçek yol testi bekliyor (v0.1.0'da güncelleyici yok; 0.2.0 elle kurulmalı). Hata raporuna göre düzeltme.
+- v0.3.0 yayında; kullanıcı uygulama içinden güncelleyebilir (0.2.0+). Gerçek yol testi ve hata raporu bekleniyor. Veri her ayın 1inde otomatik.
